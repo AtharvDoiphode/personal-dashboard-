@@ -1,5 +1,7 @@
 # Personal Dashboard
 
+![Personal Dashboard Preview](public/demo.gif)
+
 A custom, frosted-glass personal dashboard built for myself — designed as a calm, private workspace to organize daily focus, track progress, log notes, and customize the look and feel in one place.
 
 ## Highlights
