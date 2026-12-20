@@ -8,15 +8,18 @@ import {
   BookOpenCheck,
   CalendarRange,
   Check,
+  Clock,
   Download,
   Flame,
   LayoutDashboard,
+  LogOut,
   Palette,
   Target,
   X,
   type LucideIcon,
 } from 'lucide-react';
 import { useDashboard } from '@/context/DashboardContext';
+import { WORK_TIMETABLE_SLOTS } from '@/data/timetableData';
 import { cn } from '@/lib/utils';
 import type { NavRoute } from '@/types/dashboard';
 
@@ -33,6 +36,7 @@ interface NavItem {
 
 const NAV_ITEMS: NavItem[] = [
   { href: '/', label: 'Today', icon: LayoutDashboard },
+  { href: '/timetable', label: 'Timetable', icon: Clock },
   { href: '/syllabus', label: 'Syllabus', icon: BookOpenCheck },
   { href: '/plan', label: '31-Day Plan', icon: CalendarRange },
   { href: '/miss-log', label: 'Miss Log', icon: Target },
@@ -54,8 +58,16 @@ function SidebarContent({
   onClose,
 }: SidebarContentProps) {
   const pathname = usePathname();
-  const { state, activeStudyDay, daysUntilStart, stats, exportBackup } =
-    useDashboard();
+  const {
+    state,
+    activeStudyDay,
+    daysUntilStart,
+    stats,
+    user,
+    syncStatus,
+    exportBackup,
+    logout,
+  } = useDashboard();
   const [savedFeedback, setSavedFeedback] = useState(false);
   const timerRef = useRef<number | null>(null);
 
@@ -81,7 +93,49 @@ function SidebarContent({
   const countdownText =
     daysUntilStart > 0 ? `${daysUntilStart}d to Jan 15` : 'Round Window Live';
 
+  const syncMeta = (() => {
+    if (syncStatus === 'syncing') {
+      return { label: 'Syncing', color: '#FBBF24' };
+    }
+    if (syncStatus === 'synced') {
+      return { label: 'Synced', color: '#34D399' };
+    }
+    if (syncStatus === 'offline') {
+      return { label: 'Offline', color: '#94A3B8' };
+    }
+    if (syncStatus === 'error') {
+      return { label: 'Sync err', color: '#FB7185' };
+    }
+    return { label: 'Cloud', color: 'var(--accent-hex)' };
+  })();
+
+  const activeDayLog = state.dailyLogs[activeStudyDay.date];
+  const todayWorkSlotsDone = WORK_TIMETABLE_SLOTS.filter((slot) => {
+    const slots = activeDayLog?.completedTimetableSlots ?? [];
+    if (slots.includes(slot.id)) return true;
+    if (
+      slot.linkedBlockKey !== undefined &&
+      (activeDayLog?.completedBlocks.includes(slot.linkedBlockKey) ?? false)
+    ) {
+      return true;
+    }
+    return false;
+  }).length;
+
   const renderBadge = (href: NavRoute) => {
+    if (href === '/timetable') {
+      return (
+        <span
+          className="tabular-nums-strict rounded-full px-2 py-0.5 text-[11px] font-medium text-[var(--text-muted)]"
+          style={{
+            backgroundColor: 'rgba(var(--glass-border-base), 0.08)',
+          }}
+        >
+          {todayWorkSlotsDone}/{WORK_TIMETABLE_SLOTS.length}
+        </span>
+      );
+    }
+
     if (href === '/syllabus') {
       return (
         <span
@@ -103,7 +157,7 @@ function SidebarContent({
             backgroundColor: 'rgba(var(--glass-border-base), 0.08)',
           }}
         >
-          D{activeStudyDay.day}
+          L{activeStudyDay.level}·D{activeStudyDay.day}
         </span>
       );
     }
@@ -152,9 +206,9 @@ function SidebarContent({
   };
 
   return (
-    <div className="glass-panel flex h-full w-full flex-col rounded-3xl p-4">
+    <div className="glass-panel flex h-full w-full flex-col overflow-y-auto rounded-3xl p-3.5">
       {/* Brand Header */}
-      <div className="flex items-center justify-between gap-2 px-1 pb-4">
+      <div className="flex items-center justify-between gap-2 px-1 pb-3">
         <Link
           href="/"
           onClick={onNavigate}
@@ -204,7 +258,7 @@ function SidebarContent({
       />
 
       {/* Nav Links */}
-      <nav aria-label="Main navigation" className="flex-1 space-y-1">
+      <nav aria-label="Main navigation" className="flex-1 space-y-0.5">
         {NAV_ITEMS.map((item) => {
           const isActive =
             item.href === '/'
@@ -218,7 +272,7 @@ function SidebarContent({
               href={item.href}
               onClick={onNavigate}
               className={cn(
-                'relative flex items-center justify-between gap-2 rounded-2xl px-3 py-2.5 text-sm font-medium transition-colors',
+                'relative flex items-center justify-between gap-2 rounded-2xl px-3 py-2 text-sm font-medium transition-colors',
                 isActive
                   ? 'text-[var(--text-primary)]'
                   : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
@@ -329,6 +383,43 @@ function SidebarContent({
             </>
           )}
         </button>
+
+        {user && (
+          <div
+            className="mt-2.5 flex items-center justify-between gap-2 pt-2.5"
+            style={{
+              borderTop: '1px solid rgba(var(--glass-border-base), 0.08)',
+            }}
+          >
+            <div className="min-w-0">
+              <p className="truncate text-[11px] font-medium text-[var(--text-primary)]">
+                {user.displayName}
+              </p>
+              <p className="inline-flex items-center gap-1 text-[10px] text-[var(--text-muted)]">
+                <span
+                  className="h-1.5 w-1.5 rounded-full"
+                  style={{ backgroundColor: syncMeta.color }}
+                />
+                {syncMeta.label}
+              </p>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => void logout()}
+              title="Sign Out"
+              aria-label="Sign Out"
+              className="flex h-7 w-7 shrink-0 items-center justify-center rounded-xl text-[var(--text-muted)] transition-colors hover:text-[var(--text-primary)]"
+              style={{
+                backgroundColor: 'rgba(var(--glass-border-base), 0.07)',
+                border:
+                  '1px solid rgba(var(--glass-border-base), calc(var(--glass-border-alpha) * 0.8))',
+              }}
+            >
+              <LogOut className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        )}
       </div>
     </div>
   );

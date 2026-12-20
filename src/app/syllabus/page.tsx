@@ -2,43 +2,38 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
-import {
-  BookOpenCheck,
-  Clock,
-  FileText,
-  RotateCcw,
-  SearchX,
-  ShieldAlert,
-} from 'lucide-react';
-import { ModuleAccordion } from '@/components/syllabus/ModuleAccordion';
-import { SyllabusFilters } from '@/components/syllabus/SyllabusFilters';
+import { ArrowLeft, CheckCheck, Search, SearchX, X } from 'lucide-react';
+import { TopicRow } from '@/components/syllabus/TopicRow';
 import { GlassCard } from '@/components/ui/GlassCard';
-import { ProgressPill } from '@/components/ui/ProgressPill';
-import { useDashboard } from '@/context/DashboardContext';
 import { SYLLABUS_MODULES } from '@/data/syllabusData';
+import { useDashboard } from '@/context/DashboardContext';
 import type {
-  Priority,
   SyllabusModule,
   SyllabusTopic,
-  TopicStatus,
+  TopicProgress,
 } from '@/types/dashboard';
 
-interface FilteredModuleEntry {
-  module: SyllabusModule;
-  topicsToShow: SyllabusTopic[];
-}
+type ModuleFilter = 'ALL' | 'PENDING' | 'DONE' | 'P0';
+
+const DEFAULT_PROGRESS: TopicProgress = {
+  status: 'not_started',
+  confidence: 0,
+  note: '',
+  updatedAt: '',
+};
 
 function SyllabusSkeleton() {
   return (
-    <div className="space-y-5">
-      <div className="glass-panel h-[220px] animate-pulse rounded-[24px]" />
-      <div className="glass-panel h-[112px] animate-pulse rounded-[24px]" />
-      {[0, 1, 2].map((idx) => (
-        <div
-          key={idx}
-          className="glass-panel h-[96px] animate-pulse rounded-[24px]"
-        />
-      ))}
+    <div className="space-y-6">
+      <div className="h-14 animate-pulse rounded-2xl bg-white/5" />
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        {[0, 1, 2, 3, 4, 5, 6, 7].map((idx) => (
+          <div
+            key={idx}
+            className="glass-panel h-[112px] animate-pulse rounded-[24px]"
+          />
+        ))}
+      </div>
     </div>
   );
 }
@@ -48,16 +43,12 @@ export default function SyllabusPage() {
     useDashboard();
 
   const [searchQuery, setSearchQuery] = useState('');
-  const [priorityFilter, setPriorityFilter] = useState<Priority | 'ALL'>('ALL');
-  const [statusFilter, setStatusFilter] = useState<TopicStatus | 'ALL'>('ALL');
-  const [notesOnly, setNotesOnly] = useState(false);
-  const [expandedIds, setExpandedIds] = useState<Set<string>>(
-    () => new Set(['m02'])
-  );
+  const [activeModuleId, setActiveModuleId] = useState<string | null>(null);
+  const [moduleFilter, setModuleFilter] = useState<ModuleFilter>('ALL');
 
   const searchInputRef = useRef<HTMLInputElement | null>(null);
 
-  // Keyboard shortcuts: "/" focuses search, "Escape" clears focused search
+  // Keyboard shortcuts: "/" focuses search, "Escape" returns to 12 cards or clears search.
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
       const target = event.target as HTMLElement | null;
@@ -73,34 +64,28 @@ export default function SyllabusPage() {
         return;
       }
 
-      if (
-        event.key === 'Escape' &&
-        document.activeElement === searchInputRef.current &&
-        searchQuery.length > 0
-      ) {
-        event.preventDefault();
-        setSearchQuery('');
+      if (event.key === 'Escape') {
+        if (document.activeElement === searchInputRef.current) {
+          if (searchQuery.length > 0) {
+            event.preventDefault();
+            setSearchQuery('');
+          }
+          return;
+        }
+        if (!isEditable && activeModuleId !== null) {
+          event.preventDefault();
+          setActiveModuleId(null);
+          setModuleFilter('ALL');
+        }
       }
     };
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [searchQuery.length]);
+  }, [activeModuleId, searchQuery.length]);
 
-  const hasActiveFilter =
-    searchQuery.trim().length > 0 ||
-    priorityFilter !== 'ALL' ||
-    statusFilter !== 'ALL' ||
-    notesOnly;
-
-  const notesSavedCount = useMemo(() => {
-    return Object.values(state.topicProgress).filter(
-      (entry) => entry.note.trim().length > 0
-    ).length;
-  }, [state.topicProgress]);
-
-  const modulePctMap = useMemo(() => {
-    const map = new Map<string, number>();
+  const moduleCounts = useMemo(() => {
+    const map = new Map<string, { revised: number; total: number; pct: number }>();
     for (const mod of SYLLABUS_MODULES) {
       let revised = 0;
       for (const topic of mod.topics) {
@@ -108,358 +93,438 @@ export default function SyllabusPage() {
           revised += 1;
         }
       }
-      const pct =
-        mod.topics.length > 0
-          ? Math.round((revised / mod.topics.length) * 100)
-          : 0;
-      map.set(mod.id, pct);
+      const total = mod.topics.length;
+      const pct = total > 0 ? Math.round((revised / total) * 100) : 0;
+      map.set(mod.id, { revised, total, pct });
     }
     return map;
   }, [state.topicProgress]);
 
-  const filteredModules = useMemo<FilteredModuleEntry[]>(() => {
+  const searchResults = useMemo(() => {
     const query = searchQuery.trim().toLowerCase();
+    if (!query) return [];
 
-    return SYLLABUS_MODULES.map((mod) => {
-      const topicsToShow = mod.topics.filter((topic) => {
-        const progress = state.topicProgress[topic.id];
-        const status: TopicStatus = progress?.status ?? 'not_started';
-
-        if (priorityFilter !== 'ALL' && topic.priority !== priorityFilter) {
-          return false;
+    const matches: { topic: SyllabusTopic; mod: SyllabusModule }[] = [];
+    for (const mod of SYLLABUS_MODULES) {
+      for (const topic of mod.topics) {
+        const note = state.topicProgress[topic.id]?.note ?? '';
+        const haystack =
+          `${mod.shortTitle} ${mod.title} ${topic.group} ${topic.title} ${topic.subtext ?? ''} ${note}`.toLowerCase();
+        if (haystack.includes(query)) {
+          matches.push({ topic, mod });
         }
-        if (statusFilter !== 'ALL' && status !== statusFilter) {
-          return false;
-        }
-        if (notesOnly && !(progress?.note.trim().length)) {
-          return false;
-        }
-        if (query.length > 0) {
-          const haystack = `${mod.title} ${topic.group} ${topic.title} ${topic.subtext ?? ''} ${progress?.note ?? ''}`.toLowerCase();
-          if (!haystack.includes(query)) {
-            return false;
-          }
-        }
-        return true;
-      });
+      }
+    }
+    return matches;
+  }, [searchQuery, state.topicProgress]);
 
-      return { module: mod, topicsToShow };
-    }).filter((entry) => entry.topicsToShow.length > 0);
-  }, [
-    notesOnly,
-    priorityFilter,
-    searchQuery,
-    state.topicProgress,
-    statusFilter,
-  ]);
+  const activeModule = useMemo(() => {
+    if (!activeModuleId) return null;
+    return SYLLABUS_MODULES.find((m) => m.id === activeModuleId) ?? null;
+  }, [activeModuleId]);
 
-  const matchingCount = useMemo(() => {
-    return filteredModules.reduce(
-      (sum, entry) => sum + entry.topicsToShow.length,
-      0
-    );
-  }, [filteredModules]);
+  const activeModuleGroups = useMemo(() => {
+    if (!activeModule) return [];
 
-  const allExpanded = useMemo(() => {
-    if (hasActiveFilter) return true;
-    return SYLLABUS_MODULES.every((mod) => expandedIds.has(mod.id));
-  }, [expandedIds, hasActiveFilter]);
+    const filteredTopics = activeModule.topics.filter((topic) => {
+      const status =
+        state.topicProgress[topic.id]?.status ?? 'not_started';
+      if (moduleFilter === 'PENDING') return status !== 'revised';
+      if (moduleFilter === 'DONE') return status === 'revised';
+      if (moduleFilter === 'P0') return topic.priority === 'P0';
+      return true;
+    });
 
-  const handleToggleOpen = useCallback((moduleId: string) => {
-    setExpandedIds((prev) => {
-      const next = new Set(prev);
-      if (next.has(moduleId)) {
-        next.delete(moduleId);
+    const groups: { name: string; topics: SyllabusTopic[] }[] = [];
+    const indexMap = new Map<string, number>();
+
+    for (const topic of filteredTopics) {
+      const idx = indexMap.get(topic.group);
+      if (idx !== undefined) {
+        groups[idx].topics.push(topic);
       } else {
-        next.add(moduleId);
+        indexMap.set(topic.group, groups.length);
+        groups.push({ name: topic.group, topics: [topic] });
       }
-      return next;
-    });
-  }, []);
+    }
 
-  const handleToggleExpandAll = useCallback(() => {
-    setExpandedIds((prev) => {
-      const everyOpen = SYLLABUS_MODULES.every((mod) => prev.has(mod.id));
-      if (everyOpen) {
-        return new Set<string>();
-      }
-      return new Set(SYLLABUS_MODULES.map((mod) => mod.id));
-    });
-  }, []);
+    return groups;
+  }, [activeModule, moduleFilter, state.topicProgress]);
 
-  const handleResetFilters = useCallback(() => {
+  const handleOpenModule = useCallback((moduleId: string) => {
     setSearchQuery('');
-    setPriorityFilter('ALL');
-    setStatusFilter('ALL');
-    setNotesOnly(false);
+    setModuleFilter('ALL');
+    setActiveModuleId(moduleId);
   }, []);
 
-  const handleBulkUpdate = useCallback(
-    (topicIds: string[], status: TopicStatus) => {
-      for (const topicId of topicIds) {
-        setTopicProgress(topicId, { status });
+  const handleMarkModuleDone = useCallback(() => {
+    if (!activeModule) return;
+    for (const topic of activeModule.topics) {
+      if (state.topicProgress[topic.id]?.status !== 'revised') {
+        setTopicProgress(topic.id, { status: 'revised' });
       }
-    },
-    [setTopicProgress]
-  );
-
-  const handleJumpToModule = useCallback((moduleId: string) => {
-    setExpandedIds((prev) => {
-      if (prev.has(moduleId)) return prev;
-      const next = new Set(prev);
-      next.add(moduleId);
-      return next;
-    });
-
-    window.requestAnimationFrame(() => {
-      const el = document.getElementById(`module-${moduleId}`);
-      if (el) {
-        el.scrollIntoView({ behavior: 'smooth', block: 'start' });
-      }
-    });
-  }, []);
+    }
+  }, [activeModule, setTopicProgress, state.topicProgress]);
 
   if (!hydrated) {
     return <SyllabusSkeleton />;
   }
 
+  const isSearching = searchQuery.trim().length > 0;
+  const activeStats = activeModule ? moduleCounts.get(activeModule.id) : null;
+
   return (
-    <div className="space-y-5">
-      {/* Hero Summary Header */}
-      <motion.section
-        initial={{ opacity: 0, y: 10 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.3, ease: 'easeOut' }}
-      >
-        <GlassCard glow padding="lg">
-          <div className="space-y-5">
-            <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
-              <div className="space-y-1.5">
-                <h1 className="text-2xl font-bold tracking-tight text-[var(--text-primary)] sm:text-3xl">
-                  Syllabus Explorer
-                </h1>
-                <p className="text-xs leading-relaxed text-[var(--text-muted)] sm:text-sm">
-                  12 modules · {stats.totalTopics} topics across DSA, Core CS,
-                  SQL, System Design, LLD, DevOps, AWS &amp; AI
-                </p>
-              </div>
+    <div className="space-y-6">
+      {/* Minimal Top Header */}
+      <header className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight text-[var(--text-primary)] sm:text-3xl">
+            Syllabus
+          </h1>
+          <p className="tabular-nums-strict mt-0.5 text-xs text-[var(--text-muted)] sm:text-sm">
+            {stats.revisedTopics} / {stats.totalTopics} covered ·{' '}
+            {stats.overallPct}%
+          </p>
+        </div>
 
-              <div className="flex flex-wrap gap-2">
-                <ProgressPill
-                  label="Overall Mastery"
-                  value={`${stats.overallPct}% (${stats.revisedTopics}/${stats.totalTopics})`}
-                  percent={stats.overallPct}
-                  icon={<BookOpenCheck className="h-3.5 w-3.5" />}
-                  accent
-                />
-                <ProgressPill
-                  label="P0 Core"
-                  value={`${stats.p0Pct}% (${stats.p0Done}/${stats.p0Total})`}
-                  percent={stats.p0Pct}
-                  icon={<ShieldAlert className="h-3.5 w-3.5" />}
-                />
-                <ProgressPill
-                  label="In Progress"
-                  value={String(stats.inProgressTopics)}
-                  icon={<Clock className="h-3.5 w-3.5" />}
-                />
-                <ProgressPill
-                  label="Notes Saved"
-                  value={String(notesSavedCount)}
-                  icon={<FileText className="h-3.5 w-3.5" />}
-                />
-              </div>
-            </div>
+        <div className="relative w-full sm:w-[290px]">
+          <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--text-muted)]" />
+          <input
+            ref={searchInputRef}
+            type="text"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Search any topic..."
+            aria-label="Search any syllabus topic"
+            className="w-full rounded-full py-2 pl-10 pr-9 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:ring-1 focus:ring-[var(--accent-hex)] sm:text-sm"
+            style={{
+              backgroundColor: 'rgba(var(--glass-border-base), 0.07)',
+              border:
+                '1px solid rgba(var(--glass-border-base), var(--glass-border-alpha))',
+            }}
+          />
+          {isSearching && (
+            <button
+              type="button"
+              onClick={() => setSearchQuery('')}
+              aria-label="Clear search"
+              className="absolute right-2.5 top-1/2 flex h-5 w-5 -translate-y-1/2 items-center justify-center rounded-full text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+              style={{
+                backgroundColor: 'rgba(var(--glass-border-base), 0.1)',
+              }}
+            >
+              <X className="h-3 w-3" />
+            </button>
+          )}
+        </div>
+      </header>
 
-            {/* 12-Module Quick-Jump Strip */}
-            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-6">
-              {SYLLABUS_MODULES.map((mod) => {
-                const pct = modulePctMap.get(mod.id) ?? 0;
-                const padded = String(mod.number).padStart(2, '0');
-                const isOpen = hasActiveFilter
-                  ? filteredModules.some((m) => m.module.id === mod.id)
-                  : expandedIds.has(mod.id);
-
-                return (
-                  <button
-                    key={mod.id}
-                    type="button"
-                    onClick={() => handleJumpToModule(mod.id)}
-                    className="relative overflow-hidden rounded-xl px-2.5 py-2 text-left transition-colors hover:bg-[rgba(var(--glass-border-base),0.09)] focus:outline-none focus-visible:ring-1 focus-visible:ring-[var(--accent-hex)]"
-                    style={{
-                      backgroundColor: isOpen
-                        ? 'rgba(var(--glass-border-base), 0.1)'
-                        : 'rgba(var(--glass-border-base), 0.05)',
-                      border: `1px solid ${
-                        pct === 100
-                          ? 'var(--accent-hex)'
-                          : 'rgba(var(--glass-border-base), calc(var(--glass-border-alpha) * 0.85))'
-                      }`,
-                    }}
-                  >
-                    <div className="flex items-center justify-between gap-1 text-[11px]">
-                      <span className="tabular-nums-strict font-semibold text-[var(--text-primary)]">
-                        M{padded}
-                      </span>
-                      <span
-                        className="tabular-nums-strict text-[10px] font-medium"
-                        style={{
-                          color:
-                            pct > 0 ? 'var(--accent-hex)' : 'var(--text-muted)',
-                        }}
-                      >
-                        {pct}%
-                      </span>
-                    </div>
-                    <p className="mt-0.5 truncate text-[11px] text-[var(--text-muted)]">
-                      {mod.shortTitle}
-                    </p>
-                    <div
-                      aria-hidden="true"
-                      className="pointer-events-none absolute inset-x-0 bottom-0 h-[2px]"
-                      style={{
-                        backgroundColor: 'rgba(var(--glass-border-base), 0.1)',
-                      }}
-                    >
-                      <div
-                        className="h-full transition-[width] duration-300 ease-out"
-                        style={{
-                          width: `${pct}%`,
-                          backgroundColor: 'var(--accent-hex)',
-                        }}
-                      />
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        </GlassCard>
-      </motion.section>
-
-      {/* Filter & Search Bar */}
-      <motion.section
-        initial={{ opacity: 0, y: 10 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.32, delay: 0.05, ease: 'easeOut' }}
-      >
-        <SyllabusFilters
-          searchQuery={searchQuery}
-          onSearchChange={setSearchQuery}
-          priorityFilter={priorityFilter}
-          onPriorityChange={setPriorityFilter}
-          statusFilter={statusFilter}
-          onStatusChange={setStatusFilter}
-          notesOnly={notesOnly}
-          onToggleNotesOnly={() => setNotesOnly((prev) => !prev)}
-          matchingCount={matchingCount}
-          totalCount={stats.totalTopics}
-          allExpanded={allExpanded}
-          onToggleExpandAll={handleToggleExpandAll}
-          onResetFilters={handleResetFilters}
-          hasActiveFilter={hasActiveFilter}
-          searchInputRef={searchInputRef}
-        />
-      </motion.section>
-
-      {/* Modules Accordion List */}
-      <motion.section
-        initial={{ opacity: 0, y: 10 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.34, delay: 0.1, ease: 'easeOut' }}
-        className="space-y-4"
-      >
-        {filteredModules.length === 0 ? (
-          <GlassCard padding="lg" className="text-center">
-            <div className="mx-auto flex max-w-sm flex-col items-center gap-3 py-4">
-              <div
-                className="flex h-12 w-12 items-center justify-center rounded-2xl text-[var(--text-muted)]"
-                style={{
-                  backgroundColor: 'rgba(var(--glass-border-base), 0.08)',
-                }}
-              >
-                <SearchX className="h-5 w-5" />
-              </div>
-              <p className="text-sm font-medium text-[var(--text-primary)]">
-                No syllabus topics match your current filters.
-              </p>
+      {/* VIEW A: Search Mode */}
+      {isSearching ? (
+        <motion.section
+          key="search-mode"
+          initial={{ opacity: 0, y: 8 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.2 }}
+        >
+          <GlassCard padding="none">
+            <div
+              className="flex items-center justify-between px-4 py-3 text-xs text-[var(--text-muted)] sm:px-5"
+              style={{
+                borderBottom: '1px solid rgba(var(--glass-border-base), 0.08)',
+              }}
+            >
+              <span className="tabular-nums-strict font-medium">
+                {searchResults.length} match
+                {searchResults.length === 1 ? '' : 'es'}
+              </span>
               <button
                 type="button"
-                onClick={handleResetFilters}
-                className="inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-semibold text-slate-950 transition-opacity hover:opacity-90"
-                style={{ backgroundColor: 'var(--accent-hex)' }}
+                onClick={() => setSearchQuery('')}
+                className="font-medium text-[var(--text-primary)] hover:opacity-80"
               >
-                <RotateCcw className="h-3.5 w-3.5" />
-                Reset filters
+                Clear search
               </button>
             </div>
+
+            {searchResults.length === 0 ? (
+              <div className="flex flex-col items-center gap-2 py-12 text-center">
+                <SearchX className="h-5 w-5 text-[var(--text-muted)]" />
+                <p className="text-sm text-[var(--text-muted)]">
+                  No topics match &ldquo;{searchQuery.trim()}&rdquo;
+                </p>
+              </div>
+            ) : (
+              <div>
+                {searchResults.map(({ topic, mod }) => (
+                  <TopicRow
+                    key={topic.id}
+                    topic={topic}
+                    progress={state.topicProgress[topic.id] ?? DEFAULT_PROGRESS}
+                    onCycleStatus={cycleTopicStatus}
+                    onUpdateProgress={setTopicProgress}
+                    moduleBadge={`${mod.id} · ${mod.shortTitle}`}
+                    onClickModuleBadge={() => handleOpenModule(mod.id)}
+                  />
+                ))}
+              </div>
+            )}
           </GlassCard>
-        ) : (
-          filteredModules.map(({ module: mod, topicsToShow }) => {
-            const effectiveOpen = hasActiveFilter
-              ? true
-              : expandedIds.has(mod.id);
+        </motion.section>
+      ) : activeModule && activeStats ? (
+        /* VIEW C: Focused Single-Module View */
+        <motion.section
+          key={activeModule.id}
+          initial={{ opacity: 0, y: 8 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.2 }}
+          className="space-y-4"
+        >
+          {/* Slim Module Toolbar */}
+          <div className="space-y-3">
+            <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+              <div className="flex flex-wrap items-center gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActiveModuleId(null);
+                    setModuleFilter('ALL');
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium text-[var(--text-primary)] transition-opacity hover:opacity-85"
+                  style={{
+                    backgroundColor: 'rgba(var(--glass-border-base), 0.08)',
+                    border:
+                      '1px solid rgba(var(--glass-border-base), var(--glass-border-alpha))',
+                  }}
+                >
+                  <ArrowLeft className="h-3.5 w-3.5" />
+                  All 8 Topics
+                </button>
+
+                <div className="min-w-0">
+                  <h2 className="text-base font-semibold tracking-tight text-[var(--text-primary)] sm:text-lg">
+                    {String(activeModule.number).padStart(2, '0')} ·{' '}
+                    {activeModule.shortTitle}
+                  </h2>
+                  <p className="text-[11px] text-[var(--text-muted)]">
+                    {activeModule.description}
+                  </p>
+                </div>
+
+                <span
+                  className="tabular-nums-strict rounded-full px-2.5 py-0.5 text-xs font-medium text-[var(--text-muted)]"
+                  style={{
+                    backgroundColor: 'rgba(var(--glass-border-base), 0.07)',
+                  }}
+                >
+                  {activeStats.revised} / {activeStats.total}
+                </span>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-1.5">
+                {(
+                  [
+                    { value: 'ALL', label: 'All' },
+                    { value: 'PENDING', label: 'Pending' },
+                    { value: 'DONE', label: 'Done' },
+                    { value: 'P0', label: 'P0 only' },
+                  ] as const
+                ).map((opt) => {
+                  const active = moduleFilter === opt.value;
+                  return (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      onClick={() => setModuleFilter(opt.value)}
+                      aria-pressed={active}
+                      className="rounded-full px-2.5 py-1 text-xs font-medium transition-colors"
+                      style={{
+                        backgroundColor: active
+                          ? 'var(--accent-glow)'
+                          : 'rgba(var(--glass-border-base), 0.05)',
+                        border: `1px solid ${
+                          active
+                            ? 'var(--accent-hex)'
+                            : 'rgba(var(--glass-border-base), calc(var(--glass-border-alpha) * 0.85))'
+                        }`,
+                        color: active
+                          ? 'var(--text-primary)'
+                          : 'var(--text-muted)',
+                      }}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
+
+                <button
+                  type="button"
+                  onClick={handleMarkModuleDone}
+                  className="ml-1 inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-medium text-[var(--text-primary)] transition-opacity hover:opacity-85"
+                  style={{
+                    backgroundColor: 'rgba(var(--glass-border-base), 0.09)',
+                    border:
+                      '1px solid rgba(var(--glass-border-base), var(--glass-border-alpha))',
+                  }}
+                >
+                  <CheckCheck className="h-3.5 w-3.5" />
+                  Mark all done
+                </button>
+              </div>
+            </div>
+
+            {/* Thin Full-Width Progress Bar */}
+            <div
+              className="h-1.5 w-full overflow-hidden rounded-full"
+              style={{
+                backgroundColor: 'rgba(var(--glass-border-base), 0.1)',
+              }}
+            >
+              <div
+                className="h-full rounded-full transition-[width] duration-300 ease-out"
+                style={{
+                  width: `${activeStats.pct}%`,
+                  backgroundColor: 'var(--accent-hex)',
+                }}
+              />
+            </div>
+          </div>
+
+          {/* Focused Topics List */}
+          <GlassCard padding="none">
+            {activeModuleGroups.length === 0 ? (
+              <p className="py-12 text-center text-xs text-[var(--text-muted)]">
+                No topics match this filter inside {activeModule.shortTitle}.
+              </p>
+            ) : (
+              <div>
+                {activeModuleGroups.map((group) => (
+                  <div key={group.name}>
+                    <div
+                      className="px-4 py-2 text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)] sm:px-5"
+                      style={{
+                        backgroundColor: 'rgba(var(--glass-border-base), 0.03)',
+                        borderBottom:
+                          '1px solid rgba(var(--glass-border-base), 0.08)',
+                      }}
+                    >
+                      {group.name}
+                    </div>
+                    <div>
+                      {group.topics.map((topic) => (
+                        <TopicRow
+                          key={topic.id}
+                          topic={topic}
+                          progress={
+                            state.topicProgress[topic.id] ?? DEFAULT_PROGRESS
+                          }
+                          onCycleStatus={cycleTopicStatus}
+                          onUpdateProgress={setTopicProgress}
+                        />
+                      ))}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </GlassCard>
+        </motion.section>
+      ) : (
+        /* VIEW B: Calm 8-Card Grid */
+        <motion.section
+          key="grid-mode"
+          initial={{ opacity: 0, y: 8 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.2 }}
+          className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4"
+        >
+          {SYLLABUS_MODULES.map((mod) => {
+            const counts = moduleCounts.get(mod.id) ?? {
+              revised: 0,
+              total: mod.topics.length,
+              pct: 0,
+            };
+            const isComplete = counts.pct === 100 && counts.total > 0;
+            const paddedNum = String(mod.number).padStart(2, '0');
 
             return (
-              <ModuleAccordion
+              <motion.button
                 key={mod.id}
-                module={mod}
-                topicsToShow={topicsToShow}
-                topicProgress={state.topicProgress}
-                isOpen={effectiveOpen}
-                hasActiveFilter={hasActiveFilter}
-                onToggleOpen={handleToggleOpen}
-                onCycleStatus={cycleTopicStatus}
-                onUpdateProgress={setTopicProgress}
-                onBulkUpdate={handleBulkUpdate}
-              />
-            );
-          })
-        )}
-      </motion.section>
+                type="button"
+                whileTap={{ scale: 0.99 }}
+                onClick={() => handleOpenModule(mod.id)}
+                className="text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-hex)] rounded-[24px]"
+              >
+                <GlassCard interactive glow={isComplete} padding="md">
+                  <div className="space-y-4">
+                    {/* 1. Number Badge + Short Title */}
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex min-w-0 items-center gap-3">
+                        <span
+                          className="tabular-nums-strict flex h-9 w-9 shrink-0 items-center justify-center rounded-2xl text-xs font-bold"
+                          style={
+                            isComplete
+                              ? {
+                                  backgroundColor: 'var(--accent-hex)',
+                                  color: '#0f172a',
+                                }
+                              : {
+                                  backgroundColor:
+                                    'rgba(var(--glass-border-base), 0.09)',
+                                  color: 'var(--text-primary)',
+                                  border:
+                                    '1px solid rgba(var(--glass-border-base), var(--glass-border-alpha))',
+                                }
+                          }
+                        >
+                          {paddedNum}
+                        </span>
+                        <h2 className="truncate text-sm font-semibold tracking-tight text-[var(--text-primary)] sm:text-base">
+                          {mod.shortTitle}
+                        </h2>
+                      </div>
 
-      {/* Priority Legend Footer */}
-      <footer className="flex flex-wrap items-center justify-center gap-x-5 gap-y-2 px-2 pb-2 text-[11px] text-[var(--text-muted)]">
-        <span className="inline-flex items-center gap-1.5">
-          <span
-            className="rounded px-1.5 py-0.5 text-[10px] font-semibold"
-            style={{
-              backgroundColor: 'rgba(251, 113, 133, 0.14)',
-              border: '1px solid rgba(251, 113, 133, 0.36)',
-              color: '#FDA4AF',
-            }}
-          >
-            P0
-          </span>
-          Deep / Code Daily
-        </span>
-        <span className="inline-flex items-center gap-1.5">
-          <span
-            className="rounded px-1.5 py-0.5 text-[10px] font-semibold"
-            style={{
-              backgroundColor: 'rgba(96, 165, 250, 0.14)',
-              border: '1px solid rgba(96, 165, 250, 0.34)',
-              color: '#93C5FD',
-            }}
-          >
-            P1
-          </span>
-          Hands-On Recap
-        </span>
-        <span className="inline-flex items-center gap-1.5">
-          <span
-            className="rounded px-1.5 py-0.5 text-[10px] font-semibold"
-            style={{
-              backgroundColor: 'rgba(var(--glass-border-base), 0.08)',
-              border: '1px solid rgba(var(--glass-border-base), 0.2)',
-              color: 'var(--text-muted)',
-            }}
-          >
-            P2
-          </span>
-          Vocabulary &amp; Trade-Off Overview
-        </span>
-      </footer>
+                      {isComplete && (
+                        <span
+                          className="shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold text-slate-950"
+                          style={{ backgroundColor: 'var(--accent-hex)' }}
+                        >
+                          Done
+                        </span>
+                      )}
+                    </div>
+
+                    {/* 2 & 3. Slim Progress Bar + Right-Aligned Tabular Count */}
+                    <div className="space-y-1.5">
+                      <div
+                        className="h-1.5 w-full overflow-hidden rounded-full"
+                        style={{
+                          backgroundColor:
+                            'rgba(var(--glass-border-base), 0.1)',
+                        }}
+                      >
+                        <div
+                          className="h-full rounded-full transition-[width] duration-300 ease-out"
+                          style={{
+                            width: `${counts.pct}%`,
+                            backgroundColor: 'var(--accent-hex)',
+                          }}
+                        />
+                      </div>
+
+                      <div className="flex justify-end">
+                        <span className="tabular-nums-strict text-xs font-medium text-[var(--text-muted)]">
+                          {counts.revised} / {counts.total}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                </GlassCard>
+              </motion.button>
+            );
+          })}
+        </motion.section>
+      )}
     </div>
   );
 }

@@ -15,6 +15,7 @@ import { MotionConfig } from 'framer-motion';
 import { CHALLENGES_DATA } from '@/data/challengesData';
 import { STUDY_PLAN_DAYS } from '@/data/studyPlanData';
 import { SYLLABUS_MODULES } from '@/data/syllabusData';
+import { BLOCK_TO_SLOT_ID } from '@/data/timetableData';
 import {
   ACCENT_SWATCHES,
   DEFAULT_THEME_SETTINGS,
@@ -25,16 +26,20 @@ import {
   downloadStateBackup,
   getTodayKey,
   loadDashboardState,
+  parseImportedState,
   saveDashboardState,
 } from '@/lib/storage';
 import type {
+  AuthUser,
   ChallengeProgress,
   DailyLogEntry,
   DashboardState,
   Difficulty,
+  HistoryCategory,
   MissLogEntry,
   SessionBlockKey,
   StudyDay,
+  SyncStatus,
   ThemePreset,
   ThemeSettings,
   TopicProgress,
@@ -55,6 +60,11 @@ export interface DashboardStats {
   dueMissCount: number;
 }
 
+export interface AuthActionResult {
+  ok: boolean;
+  error?: string;
+}
+
 export interface DashboardContextValue {
   state: DashboardState;
   hydrated: boolean;
@@ -63,6 +73,31 @@ export interface DashboardContextValue {
   activeStudyDay: StudyDay;
   daysUntilStart: number;
   stats: DashboardStats;
+  // Auth & Cloud Sync
+  user: AuthUser | null;
+  authLoading: boolean;
+  authConfigured: boolean;
+  authDbError: string | null;
+  missingEnvKeys: string[];
+  signupLocked: boolean;
+  syncStatus: SyncStatus;
+  lastSyncedAt: string | null;
+  refreshAuth: () => Promise<void>;
+  login: (email: string, password: string) => Promise<AuthActionResult>;
+  signup: (input: {
+    displayName: string;
+    email: string;
+    password: string;
+    personalCode: string;
+  }) => Promise<AuthActionResult>;
+  logout: () => Promise<void>;
+  logHistoryEvent: (
+    category: HistoryCategory,
+    title: string,
+    details?: string
+  ) => void;
+  syncNow: () => Promise<void>;
+  // Existing dashboard actions
   setTopicProgress: (topicId: string, patch: Partial<TopicProgress>) => void;
   cycleTopicStatus: (topicId: string) => void;
   adjustStudyHours: (date: string, delta: number) => void;
@@ -71,6 +106,12 @@ export interface DashboardContextValue {
   removeLastDsaProblem: (date: string) => void;
   removeDsaProblem: (date: string, problemId: string) => void;
   toggleSessionBlock: (date: string, blockKey: SessionBlockKey) => void;
+  toggleTimetableSlot: (
+    date: string,
+    slotId: string,
+    label: string,
+    linkedBlockKey?: SessionBlockKey
+  ) => void;
   toggleBonusCheck: (date: string) => void;
   toggleHabitDone: (date: string) => void;
   addQuickNote: (date: string, text: string) => void;
@@ -104,10 +145,12 @@ const ALL_TOPICS = SYLLABUS_MODULES.flatMap((mod) => mod.topics);
 const TOTAL_TOPICS = ALL_TOPICS.length;
 const P0_TOPICS = ALL_TOPICS.filter((topic) => topic.priority === 'P0');
 const P0_TOTAL = P0_TOPICS.length;
+const TOPIC_TITLE_MAP = new Map(ALL_TOPICS.map((t) => [t.id, t.title]));
 const CHALLENGE_DEF_MAP = new Map(CHALLENGES_DATA.map((c) => [c.id, c]));
 
 const DEFAULT_TODAY_PLACEHOLDER = '2026-12-21';
 const DETERMINISTIC_EPOCH_ISO = '2026-12-21T00:00:00.000Z';
+const CLOUD_SYNC_DEBOUNCE_MS = 900;
 
 function createDeterministicInitialState(): DashboardState {
   return {
@@ -118,7 +161,7 @@ function createDeterministicInitialState(): DashboardState {
       targetEndDate: '2027-01-20',
       dailyStudyGoalHours: 8,
       dailyDsaGoal: 5,
-      primaryLanguage: 'Python',
+      primaryLanguage: 'Java',
       weeklyHabitLabel: 'Deep Work (90m, no distractions)',
       weeklyHabitTargetDays: 6,
     },
@@ -199,6 +242,12 @@ function nextTopicStatus(current: TopicStatus): TopicStatus {
   return 'not_started';
 }
 
+function formatTopicStatus(status: TopicStatus): string {
+  if (status === 'revised') return 'Revised';
+  if (status === 'in_progress') return 'In Progress';
+  return 'Not Started';
+}
+
 function createEmptyChallengeProgress(challengeId: string): ChallengeProgress {
   return {
     challengeId,
@@ -207,6 +256,10 @@ function createEmptyChallengeProgress(challengeId: string): ChallengeProgress {
     jokerUsedDates: [],
     finished: false,
   };
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
 const DashboardContext = createContext<DashboardContextValue | null>(null);
@@ -221,31 +274,286 @@ export function DashboardProvider({ children }: DashboardProviderProps) {
   );
   const [hydrated, setHydrated] = useState(false);
   const [todayKey, setTodayKey] = useState<string>(DEFAULT_TODAY_PLACEHOLDER);
-  const hasHydratedRef = useRef(false);
 
-  // Hydrate client state and current local date safely without sync setState in effect.
+  // Auth & Cloud Sync state
+  const [user, setUser] = useState<AuthUser | null>(null);
+  const [authLoading, setAuthLoading] = useState(true);
+  const [authConfigured, setAuthConfigured] = useState(true);
+  const [authDbError, setAuthDbError] = useState<string | null>(null);
+  const [missingEnvKeys, setMissingEnvKeys] = useState<string[]>([]);
+  const [signupLocked, setSignupLocked] = useState(false);
+  const [syncStatus, setSyncStatus] = useState<SyncStatus>('idle');
+  const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null);
+
+  const hasHydratedRef = useRef(false);
+  const cloudHydratedRef = useRef(false);
+  const skipNextCloudSyncRef = useRef(false);
+  const syncTimerRef = useRef<number | null>(null);
+  const stateRef = useRef<DashboardState>(state);
+  const userRef = useRef<AuthUser | null>(user);
+
+  useEffect(() => {
+    stateRef.current = state;
+  }, [state]);
+
+  useEffect(() => {
+    userRef.current = user;
+  }, [user]);
+
+  const pushStateToCloud = useCallback(
+    async (payload: DashboardState): Promise<boolean> => {
+      if (typeof window === 'undefined' || !userRef.current) {
+        return false;
+      }
+
+      if (!navigator.onLine) {
+        setSyncStatus('offline');
+        return false;
+      }
+
+      setSyncStatus('syncing');
+      try {
+        const res = await fetch('/api/dashboard', {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ state: payload }),
+        });
+
+        if (!res.ok) {
+          setSyncStatus('error');
+          return false;
+        }
+
+        const data: unknown = await res.json();
+        const updatedAt =
+          isRecord(data) && typeof data.updatedAt === 'string'
+            ? data.updatedAt
+            : new Date().toISOString();
+
+        setLastSyncedAt(updatedAt);
+        setSyncStatus('synced');
+        return true;
+      } catch {
+        setSyncStatus(navigator.onLine ? 'error' : 'offline');
+        return false;
+      }
+    },
+    []
+  );
+
+  const hydrateCloudStateForUser = useCallback(
+    async (authenticatedUser: AuthUser) => {
+      try {
+        const res = await fetch('/api/dashboard', { cache: 'no-store' });
+        if (!res.ok) {
+          const fallbackLocal = loadDashboardState();
+          skipNextCloudSyncRef.current = true;
+          setState(fallbackLocal);
+          setSyncStatus('error');
+          hasHydratedRef.current = true;
+          cloudHydratedRef.current = true;
+          setHydrated(true);
+          return;
+        }
+
+        const data: unknown = await res.json();
+        const cloudRaw = isRecord(data) ? data.state : null;
+        const cloudUpdatedAt =
+          isRecord(data) && typeof data.updatedAt === 'string'
+            ? data.updatedAt
+            : null;
+
+        if (cloudRaw !== null && cloudRaw !== undefined) {
+          const parsedCloud = parseImportedState(JSON.stringify(cloudRaw));
+          if (parsedCloud) {
+            skipNextCloudSyncRef.current = true;
+            setState(parsedCloud);
+            saveDashboardState(parsedCloud);
+            setLastSyncedAt(cloudUpdatedAt);
+            setSyncStatus('synced');
+            hasHydratedRef.current = true;
+            cloudHydratedRef.current = true;
+            setHydrated(true);
+            return;
+          }
+        }
+
+        // Brand-new account with no cloud row yet: migrate any localStorage data seamlessly.
+        const localSeed = loadDashboardState();
+        const currentName = localSeed.settings.userName.trim();
+        const mergedSeed: DashboardState =
+          currentName.length === 0 || currentName === 'Atharv'
+            ? {
+                ...localSeed,
+                settings: {
+                  ...localSeed.settings,
+                  userName: authenticatedUser.displayName,
+                },
+                lastUpdated: new Date().toISOString(),
+              }
+            : localSeed;
+
+        skipNextCloudSyncRef.current = true;
+        setState(mergedSeed);
+        saveDashboardState(mergedSeed);
+        hasHydratedRef.current = true;
+        cloudHydratedRef.current = true;
+        setHydrated(true);
+
+        // Push initial snapshot to Supabase immediately.
+        await pushStateToCloud(mergedSeed);
+      } catch {
+        const fallbackLocal = loadDashboardState();
+        skipNextCloudSyncRef.current = true;
+        setState(fallbackLocal);
+        setSyncStatus(
+          typeof navigator !== 'undefined' && !navigator.onLine
+            ? 'offline'
+            : 'error'
+        );
+        hasHydratedRef.current = true;
+        cloudHydratedRef.current = true;
+        setHydrated(true);
+      }
+    },
+    [pushStateToCloud]
+  );
+
+  const refreshAuth = useCallback(async () => {
+    setAuthLoading(true);
+    try {
+      const res = await fetch('/api/auth/me', { cache: 'no-store' });
+      const data: unknown = await res.json();
+
+      if (!isRecord(data)) {
+        setAuthConfigured(true);
+        setAuthDbError('Unexpected response from server.');
+        setUser(null);
+        return;
+      }
+
+      if (data.code === 'NOT_CONFIGURED' || data.configured === false) {
+        const keys = Array.isArray(data.missingKeys)
+          ? data.missingKeys.filter(
+              (item): item is string => typeof item === 'string'
+            )
+          : [];
+        setAuthConfigured(false);
+        setAuthDbError(null);
+        setMissingEnvKeys(keys);
+        setSignupLocked(false);
+        userRef.current = null;
+        setUser(null);
+        return;
+      }
+
+      if (res.status === 503 || data.code === 'DB_ERROR') {
+        setAuthConfigured(true);
+        setMissingEnvKeys([]);
+        setAuthDbError(
+          typeof data.error === 'string'
+            ? data.error
+            : 'Database unreachable. Check MONGODB_URI and Atlas Network Access.'
+        );
+        userRef.current = null;
+        setUser(null);
+        return;
+      }
+
+      setAuthConfigured(true);
+      setAuthDbError(null);
+      setMissingEnvKeys([]);
+      setSignupLocked(Boolean(data.signupLocked));
+
+      if (data.authenticated === true && isRecord(data.user)) {
+        const authedUser: AuthUser = {
+          id: String(data.user.id),
+          email: String(data.user.email),
+          displayName: String(data.user.displayName),
+          createdAt: String(data.user.createdAt),
+          lastLoginAt:
+            typeof data.user.lastLoginAt === 'string'
+              ? data.user.lastLoginAt
+              : null,
+        };
+        userRef.current = authedUser;
+        setUser(authedUser);
+        await hydrateCloudStateForUser(authedUser);
+      } else {
+        userRef.current = null;
+        setUser(null);
+      }
+    } catch {
+      setAuthConfigured(true);
+      setAuthDbError(
+        'Could not reach the server. Check your connection and retry.'
+      );
+      setSyncStatus(
+        typeof navigator !== 'undefined' && !navigator.onLine
+          ? 'offline'
+          : 'error'
+      );
+      userRef.current = null;
+      setUser(null);
+    } finally {
+      setAuthLoading(false);
+    }
+  }, [hydrateCloudStateForUser]);
+
+  // Initial client mount: check session & hydrate cloud or local look cache.
   useEffect(() => {
     let cancelled = false;
-    queueMicrotask(() => {
+
+    async function bootstrap() {
+      const localToday = getTodayKey();
+      const localCache = loadDashboardState();
       if (cancelled) return;
-      const loaded = loadDashboardState();
-      setState(loaded);
-      setTodayKey(getTodayKey());
-      hasHydratedRef.current = true;
-      setHydrated(true);
-    });
+      setTodayKey(localToday);
+      setState(localCache);
+      await refreshAuth();
+    }
+
+    void bootstrap();
+
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [refreshAuth]);
 
-  // Persist changes ONLY after initial hydration completes.
+  // Mirror state to localStorage cache ONLY after initial hydration completes.
   useEffect(() => {
     if (!hydrated || !hasHydratedRef.current) {
       return;
     }
     saveDashboardState(state);
   }, [state, hydrated]);
+
+  // Debounced cloud sync to Supabase after cloud hydration completes.
+  useEffect(() => {
+    if (!hydrated || !cloudHydratedRef.current || !user) {
+      return;
+    }
+
+    if (skipNextCloudSyncRef.current) {
+      skipNextCloudSyncRef.current = false;
+      return;
+    }
+
+    if (syncTimerRef.current !== null) {
+      window.clearTimeout(syncTimerRef.current);
+    }
+
+    const snapshot = state;
+    syncTimerRef.current = window.setTimeout(() => {
+      void pushStateToCloud(snapshot);
+    }, CLOUD_SYNC_DEBOUNCE_MS);
+
+    return () => {
+      if (syncTimerRef.current !== null) {
+        window.clearTimeout(syncTimerRef.current);
+      }
+    };
+  }, [state, hydrated, user, pushStateToCloud]);
 
   const activeTheme = useMemo<ThemePreset>(() => {
     return (
@@ -368,6 +676,155 @@ export function DashboardProvider({ children }: DashboardProviderProps) {
     };
   }, [state.topicProgress, state.challenges, state.missLog, todayKey]);
 
+  const logHistoryEvent = useCallback(
+    (category: HistoryCategory, title: string, details?: string) => {
+      if (typeof window === 'undefined' || !userRef.current) {
+        return;
+      }
+
+      const dateKey = getTodayKey();
+      void fetch('/api/history', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          dateKey,
+          category,
+          title,
+          details,
+        }),
+      }).catch(() => {
+        // Silently ignore transient network errors to avoid disrupting UX.
+      });
+    },
+    []
+  );
+
+  const syncNow = useCallback(async () => {
+    if (syncTimerRef.current !== null) {
+      window.clearTimeout(syncTimerRef.current);
+      syncTimerRef.current = null;
+    }
+    await pushStateToCloud(stateRef.current);
+  }, [pushStateToCloud]);
+
+  const login = useCallback(
+    async (email: string, password: string): Promise<AuthActionResult> => {
+      try {
+        const res = await fetch('/api/auth/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email, password }),
+        });
+
+        const data: unknown = await res.json();
+        if (!res.ok) {
+          const message =
+            isRecord(data) && typeof data.error === 'string'
+              ? data.error
+              : 'Invalid email or password.';
+          return { ok: false, error: message };
+        }
+
+        if (!isRecord(data) || !isRecord(data.user)) {
+          return { ok: false, error: 'Unexpected response from server.' };
+        }
+
+        const authedUser: AuthUser = {
+          id: String(data.user.id),
+          email: String(data.user.email),
+          displayName: String(data.user.displayName),
+          createdAt: String(data.user.createdAt),
+          lastLoginAt:
+            typeof data.user.lastLoginAt === 'string'
+              ? data.user.lastLoginAt
+              : null,
+        };
+
+        userRef.current = authedUser;
+        setUser(authedUser);
+        setAuthLoading(true);
+        await hydrateCloudStateForUser(authedUser);
+        setAuthLoading(false);
+        return { ok: true };
+      } catch {
+        return { ok: false, error: 'Network error. Please try again.' };
+      }
+    },
+    [hydrateCloudStateForUser]
+  );
+
+  const signup = useCallback(
+    async (input: {
+      displayName: string;
+      email: string;
+      password: string;
+      personalCode: string;
+    }): Promise<AuthActionResult> => {
+      try {
+        const res = await fetch('/api/auth/signup', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(input),
+        });
+
+        const data: unknown = await res.json();
+        if (!res.ok) {
+          const message =
+            isRecord(data) && typeof data.error === 'string'
+              ? data.error
+              : 'Unable to create account.';
+          return { ok: false, error: message };
+        }
+
+        if (!isRecord(data) || !isRecord(data.user)) {
+          return { ok: false, error: 'Unexpected response from server.' };
+        }
+
+        const authedUser: AuthUser = {
+          id: String(data.user.id),
+          email: String(data.user.email),
+          displayName: String(data.user.displayName),
+          createdAt: String(data.user.createdAt),
+          lastLoginAt:
+            typeof data.user.lastLoginAt === 'string'
+              ? data.user.lastLoginAt
+              : null,
+        };
+
+        userRef.current = authedUser;
+        setUser(authedUser);
+        setSignupLocked(true);
+        setAuthLoading(true);
+        await hydrateCloudStateForUser(authedUser);
+        setAuthLoading(false);
+        return { ok: true };
+      } catch {
+        return { ok: false, error: 'Network error. Please try again.' };
+      }
+    },
+    [hydrateCloudStateForUser]
+  );
+
+  const logout = useCallback(async () => {
+    if (syncTimerRef.current !== null) {
+      window.clearTimeout(syncTimerRef.current);
+      syncTimerRef.current = null;
+    }
+
+    try {
+      await fetch('/api/auth/logout', { method: 'POST' });
+    } catch {
+      // Clear local session state even if network request fails.
+    }
+
+    userRef.current = null;
+    cloudHydratedRef.current = false;
+    setUser(null);
+    setSyncStatus('idle');
+    setLastSyncedAt(null);
+    await refreshAuth();
+  }, [refreshAuth]);
+
   const updateDailyLog = useCallback(
     (date: string, updater: (current: DailyLogEntry) => DailyLogEntry) => {
       setState((prev) => {
@@ -389,6 +846,9 @@ export function DashboardProvider({ children }: DashboardProviderProps) {
   const setTopicProgress = useCallback(
     (topicId: string, patch: Partial<TopicProgress>) => {
       const nowIso = new Date().toISOString();
+      const prevStatus =
+        stateRef.current.topicProgress[topicId]?.status ?? 'not_started';
+
       setState((prev) => {
         const existing =
           prev.topicProgress[topicId] ?? createEmptyTopicProgress(nowIso);
@@ -405,29 +865,47 @@ export function DashboardProvider({ children }: DashboardProviderProps) {
           lastUpdated: nowIso,
         };
       });
+
+      if (patch.status !== undefined && patch.status !== prevStatus) {
+        const topicTitle = TOPIC_TITLE_MAP.get(topicId) ?? topicId;
+        logHistoryEvent(
+          'topic',
+          `${formatTopicStatus(patch.status)}: ${topicTitle}`
+        );
+      }
     },
-    []
+    [logHistoryEvent]
   );
 
-  const cycleTopicStatus = useCallback((topicId: string) => {
-    const nowIso = new Date().toISOString();
-    setState((prev) => {
-      const existing =
-        prev.topicProgress[topicId] ?? createEmptyTopicProgress(nowIso);
-      return {
-        ...prev,
-        topicProgress: {
-          ...prev.topicProgress,
-          [topicId]: {
-            ...existing,
-            status: nextTopicStatus(existing.status),
-            updatedAt: nowIso,
+  const cycleTopicStatus = useCallback(
+    (topicId: string) => {
+      const nowIso = new Date().toISOString();
+      const currentStatus =
+        stateRef.current.topicProgress[topicId]?.status ?? 'not_started';
+      const next = nextTopicStatus(currentStatus);
+
+      setState((prev) => {
+        const existing =
+          prev.topicProgress[topicId] ?? createEmptyTopicProgress(nowIso);
+        return {
+          ...prev,
+          topicProgress: {
+            ...prev.topicProgress,
+            [topicId]: {
+              ...existing,
+              status: nextTopicStatus(existing.status),
+              updatedAt: nowIso,
+            },
           },
-        },
-        lastUpdated: nowIso,
-      };
-    });
-  }, []);
+          lastUpdated: nowIso,
+        };
+      });
+
+      const topicTitle = TOPIC_TITLE_MAP.get(topicId) ?? topicId;
+      logHistoryEvent('topic', `${formatTopicStatus(next)}: ${topicTitle}`);
+    },
+    [logHistoryEvent]
+  );
 
   const adjustStudyHours = useCallback(
     (date: string, delta: number) => {
@@ -465,8 +943,13 @@ export function DashboardProvider({ children }: DashboardProviderProps) {
           },
         ],
       }));
+      logHistoryEvent(
+        'dsa',
+        `Logged DSA (${difficulty}): ${trimmed}`,
+        `Date: ${date}`
+      );
     },
-    [updateDailyLog]
+    [logHistoryEvent, updateDailyLog]
   );
 
   const removeLastDsaProblem = useCallback(
@@ -491,18 +974,89 @@ export function DashboardProvider({ children }: DashboardProviderProps) {
 
   const toggleSessionBlock = useCallback(
     (date: string, blockKey: SessionBlockKey) => {
+      const existing = stateRef.current.dailyLogs[date];
+      const wasDone = existing?.completedBlocks.includes(blockKey) ?? false;
+      const linkedSlotId = BLOCK_TO_SLOT_ID[blockKey];
+
       updateDailyLog(date, (current) => {
         const exists = current.completedBlocks.includes(blockKey);
         const completedBlocks = exists
           ? current.completedBlocks.filter((k) => k !== blockKey)
           : [...current.completedBlocks, blockKey];
+
+        const existingSlots = current.completedTimetableSlots ?? [];
+        const completedTimetableSlots = exists
+          ? existingSlots.filter((id) => id !== linkedSlotId)
+          : existingSlots.includes(linkedSlotId)
+            ? existingSlots
+            : [...existingSlots, linkedSlotId];
+
         return {
           ...current,
           completedBlocks,
+          completedTimetableSlots,
         };
       });
+
+      logHistoryEvent(
+        'session',
+        `${wasDone ? 'Unchecked' : 'Completed'} Block ${blockKey}`,
+        `Date: ${date}`
+      );
     },
-    [updateDailyLog]
+    [logHistoryEvent, updateDailyLog]
+  );
+
+  const toggleTimetableSlot = useCallback(
+    (
+      date: string,
+      slotId: string,
+      label: string,
+      linkedBlockKey?: SessionBlockKey
+    ) => {
+      const existing = stateRef.current.dailyLogs[date];
+      const existingSlotList = existing?.completedTimetableSlots ?? [];
+      const wasDone =
+        existingSlotList.includes(slotId) ||
+        (linkedBlockKey !== undefined &&
+          (existing?.completedBlocks.includes(linkedBlockKey) ?? false));
+
+      updateDailyLog(date, (current) => {
+        const currentSlots = current.completedTimetableSlots ?? [];
+        const currentlyDone =
+          currentSlots.includes(slotId) ||
+          (linkedBlockKey !== undefined &&
+            current.completedBlocks.includes(linkedBlockKey));
+
+        const completedTimetableSlots = currentlyDone
+          ? currentSlots.filter((id) => id !== slotId)
+          : currentSlots.includes(slotId)
+            ? currentSlots
+            : [...currentSlots, slotId];
+
+        let completedBlocks = current.completedBlocks;
+        if (linkedBlockKey !== undefined) {
+          completedBlocks = currentlyDone
+            ? current.completedBlocks.filter((k) => k !== linkedBlockKey)
+            : current.completedBlocks.includes(linkedBlockKey)
+              ? current.completedBlocks
+              : [...current.completedBlocks, linkedBlockKey];
+        }
+
+        return {
+          ...current,
+          completedBlocks,
+          completedTimetableSlots,
+        };
+      });
+
+      logHistoryEvent(
+        'timetable',
+        `${wasDone ? 'Unchecked' : 'Completed'} ${label}`,
+        `Date: ${date}`
+      );
+    },
+    [logHistoryEvent, updateDailyLog]
   );
 
   const toggleBonusCheck = useCallback(
@@ -576,37 +1130,66 @@ export function DashboardProvider({ children }: DashboardProviderProps) {
         missLog: [newEntry, ...prev.missLog],
         lastUpdated: new Date().toISOString(),
       }));
+      logHistoryEvent(
+        'miss_log',
+        `Logged miss: ${entry.problemName}`,
+        `${entry.pattern} · Revisit ${revisitDate}`
+      );
     },
-    []
+    [logHistoryEvent]
   );
 
-  const toggleMissResolved = useCallback((id: string) => {
-    setState((prev) => ({
-      ...prev,
-      missLog: prev.missLog.map((item) =>
-        item.id === id ? { ...item, resolved: !item.resolved } : item
-      ),
-      lastUpdated: new Date().toISOString(),
-    }));
-  }, []);
+  const toggleMissResolved = useCallback(
+    (id: string) => {
+      const target = stateRef.current.missLog.find((item) => item.id === id);
+      const nextResolved = target ? !target.resolved : true;
 
-  const markMissRevisited = useCallback((id: string) => {
-    const baseKey = getTodayKey();
-    const nextRevisit = format(addDays(parseISO(baseKey), 2), 'yyyy-MM-dd');
-    setState((prev) => ({
-      ...prev,
-      missLog: prev.missLog.map((item) =>
-        item.id === id
-          ? {
-              ...item,
-              revisitedCount: item.revisitedCount + 1,
-              revisitDate: nextRevisit,
-            }
-          : item
-      ),
-      lastUpdated: new Date().toISOString(),
-    }));
-  }, []);
+      setState((prev) => ({
+        ...prev,
+        missLog: prev.missLog.map((item) =>
+          item.id === id ? { ...item, resolved: !item.resolved } : item
+        ),
+        lastUpdated: new Date().toISOString(),
+      }));
+
+      if (target) {
+        logHistoryEvent(
+          'miss_log',
+          `${nextResolved ? 'Resolved' : 'Reopened'} miss: ${target.problemName}`
+        );
+      }
+    },
+    [logHistoryEvent]
+  );
+
+  const markMissRevisited = useCallback(
+    (id: string) => {
+      const target = stateRef.current.missLog.find((item) => item.id === id);
+      const baseKey = getTodayKey();
+      const nextRevisit = format(addDays(parseISO(baseKey), 2), 'yyyy-MM-dd');
+      setState((prev) => ({
+        ...prev,
+        missLog: prev.missLog.map((item) =>
+          item.id === id
+            ? {
+                ...item,
+                revisitedCount: item.revisitedCount + 1,
+                revisitDate: nextRevisit,
+              }
+            : item
+        ),
+        lastUpdated: new Date().toISOString(),
+      }));
+      if (target) {
+        logHistoryEvent(
+          'miss_log',
+          `Revisited miss (+2d): ${target.problemName}`,
+          `Next revisit ${nextRevisit}`
+        );
+      }
+    },
+    [logHistoryEvent]
+  );
 
   const deleteMissLogEntry = useCallback((id: string) => {
     setState((prev) => ({
@@ -686,8 +1269,17 @@ export function DashboardProvider({ children }: DashboardProviderProps) {
           lastUpdated: new Date().toISOString(),
         };
       });
+
+      if (mode === 'done' || mode === 'joker') {
+        const def = CHALLENGE_DEF_MAP.get(challengeId);
+        logHistoryEvent(
+          'challenge',
+          `${mode === 'done' ? 'Checked in' : 'Used joker'}: ${def?.title ?? challengeId}`,
+          `Date: ${date}`
+        );
+      }
     },
-    []
+    [logHistoryEvent]
   );
 
   const updateTheme = useCallback((patch: Partial<ThemeSettings>) => {
@@ -744,19 +1336,24 @@ export function DashboardProvider({ children }: DashboardProviderProps) {
     }));
   }, []);
 
-  const importState = useCallback((nextState: DashboardState) => {
-    setState({
-      ...nextState,
-      lastUpdated: new Date().toISOString(),
-    });
-  }, []);
+  const importState = useCallback(
+    (nextState: DashboardState) => {
+      setState({
+        ...nextState,
+        lastUpdated: new Date().toISOString(),
+      });
+      logHistoryEvent('backup', 'Restored dashboard from JSON backup');
+    },
+    [logHistoryEvent]
+  );
 
   const resetAllData = useCallback(() => {
     setState({
       ...createDeterministicInitialState(),
       lastUpdated: new Date().toISOString(),
     });
-  }, []);
+    logHistoryEvent('settings', 'Reset all dashboard progress');
+  }, [logHistoryEvent]);
 
   const exportBackup = useCallback(() => {
     downloadStateBackup(state);
@@ -771,6 +1368,20 @@ export function DashboardProvider({ children }: DashboardProviderProps) {
       activeStudyDay,
       daysUntilStart,
       stats,
+      user,
+      authLoading,
+      authConfigured,
+      authDbError,
+      missingEnvKeys,
+      signupLocked,
+      syncStatus,
+      lastSyncedAt,
+      refreshAuth,
+      login,
+      signup,
+      logout,
+      logHistoryEvent,
+      syncNow,
       setTopicProgress,
       cycleTopicStatus,
       adjustStudyHours,
@@ -779,6 +1390,7 @@ export function DashboardProvider({ children }: DashboardProviderProps) {
       removeLastDsaProblem,
       removeDsaProblem,
       toggleSessionBlock,
+      toggleTimetableSlot,
       toggleBonusCheck,
       toggleHabitDone,
       addQuickNote,
@@ -806,6 +1418,20 @@ export function DashboardProvider({ children }: DashboardProviderProps) {
       activeStudyDay,
       daysUntilStart,
       stats,
+      user,
+      authLoading,
+      authConfigured,
+      authDbError,
+      missingEnvKeys,
+      signupLocked,
+      syncStatus,
+      lastSyncedAt,
+      refreshAuth,
+      login,
+      signup,
+      logout,
+      logHistoryEvent,
+      syncNow,
       setTopicProgress,
       cycleTopicStatus,
       adjustStudyHours,
@@ -814,6 +1440,7 @@ export function DashboardProvider({ children }: DashboardProviderProps) {
       removeLastDsaProblem,
       removeDsaProblem,
       toggleSessionBlock,
+      toggleTimetableSlot,
       toggleBonusCheck,
       toggleHabitDone,
       addQuickNote,

@@ -134,6 +134,17 @@ function StudyDayCardInner({
                     <span
                       className="rounded-md px-1.5 py-0.5 text-[10px] font-semibold"
                       style={{
+                        backgroundColor: 'var(--accent-glow)',
+                        border:
+                          '1px solid rgba(var(--glass-border-base), var(--glass-border-alpha))',
+                        color: 'var(--text-primary)',
+                      }}
+                    >
+                      L{studyDay.level} · {studyDay.levelTitle}
+                    </span>
+                    <span
+                      className="rounded-md px-1.5 py-0.5 text-[10px] font-semibold"
+                      style={{
                         backgroundColor: phaseStyle.bg,
                         border: `1px solid ${phaseStyle.border}`,
                         color: phaseStyle.color,

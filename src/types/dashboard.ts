@@ -12,11 +12,14 @@ export type SessionBlockKey = 'A' | 'B' | 'C' | 'D';
 
 export type NavRoute =
   | '/'
+  | '/timetable'
   | '/syllabus'
   | '/plan'
   | '/miss-log'
   | '/challenges'
   | '/look';
+
+export type LevelNumber = 1 | 2 | 3 | 4 | 5 | 6;
 
 export interface SyllabusTopic {
   id: string;
@@ -58,6 +61,8 @@ export interface StudyDay {
   date: string;
   displayDate: string;
   weekday: string;
+  level: LevelNumber;
+  levelTitle: string;
   phase: 'Core Prep' | 'Revision Blitz' | 'Mock & Launch' | 'Warm-Up Rounds';
   milestone?: string;
   blocks: StudyBlock[];
@@ -75,9 +80,30 @@ export interface DailyLogEntry {
   studyHours: number;
   dsaProblems: DsaProblemEntry[];
   completedBlocks: SessionBlockKey[];
+  completedTimetableSlots?: string[];
   bonusChecked: boolean;
   habitDone: boolean;
   quickNotes: { id: string; text: string; timestamp: string }[];
+}
+
+export type TimetableSlotKind =
+  | 'plan'
+  | 'study'
+  | 'break'
+  | 'revision'
+  | 'shutdown';
+
+export interface TimetableSlot {
+  id: string;
+  startTime: string;
+  endTime: string;
+  startMinutes: number;
+  endMinutes: number;
+  title: string;
+  durationLabel: string;
+  kind: TimetableSlotKind;
+  defaultTask: string;
+  linkedBlockKey?: SessionBlockKey;
 }
 
 export interface MissLogEntry {
@@ -172,3 +198,34 @@ export interface DashboardState {
   activeDayOverride: number | null;
   lastUpdated: string;
 }
+
+export type HistoryCategory =
+  | 'auth'
+  | 'topic'
+  | 'dsa'
+  | 'session'
+  | 'hours'
+  | 'miss_log'
+  | 'challenge'
+  | 'timetable'
+  | 'settings'
+  | 'backup';
+
+export interface HistoryEvent {
+  id: string;
+  dateKey: string;
+  category: HistoryCategory;
+  title: string;
+  details?: string;
+  createdAt: string;
+}
+
+export interface AuthUser {
+  id: string;
+  email: string;
+  displayName: string;
+  createdAt: string;
+  lastLoginAt?: string | null;
+}
+
+export type SyncStatus = 'idle' | 'syncing' | 'synced' | 'offline' | 'error';

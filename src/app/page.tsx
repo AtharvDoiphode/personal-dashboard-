@@ -16,22 +16,21 @@ import {
 } from 'lucide-react';
 import { DsaGlassTank } from '@/components/dashboard/DsaGlassTank';
 import { QuickLogBox } from '@/components/dashboard/QuickLogBox';
-import { SessionCard } from '@/components/dashboard/SessionCard';
 import { StudyHoursGauge } from '@/components/dashboard/StudyHoursGauge';
 import { WeeklyHabitCard } from '@/components/dashboard/WeeklyHabitCard';
+import { DailyTimetableCard } from '@/components/timetable/DailyTimetableCard';
 import { GlassCard } from '@/components/ui/GlassCard';
 import { ProgressPill } from '@/components/ui/ProgressPill';
 import { useDashboard } from '@/context/DashboardContext';
 import { CHALLENGES_DATA } from '@/data/challengesData';
 import { STUDY_PLAN_DAYS } from '@/data/studyPlanData';
 import { createEmptyDailyLog } from '@/lib/storage';
-import { cn } from '@/lib/utils';
 import type { ChallengeDefinition, ChallengeProgress } from '@/types/dashboard';
 
 const CHALLENGE_DEF_MAP = new Map(CHALLENGES_DATA.map((c) => [c.id, c]));
 
 const ROW_ANIMATION = {
-  initial: { opacity: 0, y: 12 },
+  initial: { opacity: 0, y: 10 },
   animate: { opacity: 1, y: 0 },
 };
 
@@ -39,22 +38,21 @@ function DashboardSkeleton() {
   return (
     <div className="space-y-5">
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
-        <div className="glass-panel h-[240px] animate-pulse rounded-[24px] lg:col-span-8" />
-        <div className="glass-panel h-[240px] animate-pulse rounded-[24px] lg:col-span-4" />
+        <div className="glass-panel h-[196px] animate-pulse rounded-[24px] lg:col-span-7" />
+        <div className="glass-panel h-[196px] animate-pulse rounded-[24px] lg:col-span-5" />
       </div>
-      <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
-        {[0, 1, 2].map((i) => (
-          <div key={i} className="space-y-2.5">
-            <div className="h-10 w-24 animate-pulse rounded-xl bg-white/10" />
-            <div className="glass-panel h-[420px] animate-pulse rounded-[24px]" />
-          </div>
-        ))}
+      <div className="grid grid-cols-1 gap-5 xl:grid-cols-12">
+        <div className="glass-panel h-[620px] animate-pulse rounded-[24px] xl:col-span-6" />
+        <div className="space-y-5 xl:col-span-6">
+          <div className="glass-panel h-[320px] animate-pulse rounded-[24px]" />
+          <div className="glass-panel h-[280px] animate-pulse rounded-[24px]" />
+        </div>
       </div>
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
         {[0, 1, 2].map((i) => (
           <div
             key={i}
-            className="glass-panel h-[220px] animate-pulse rounded-[24px]"
+            className="glass-panel h-[210px] animate-pulse rounded-[24px]"
           />
         ))}
       </div>
@@ -75,7 +73,7 @@ export default function HomePage() {
     addDsaProblem,
     removeLastDsaProblem,
     removeDsaProblem,
-    toggleSessionBlock,
+    toggleTimetableSlot,
     toggleBonusCheck,
     toggleHabitDone,
     addQuickNote,
@@ -100,21 +98,9 @@ export default function HomePage() {
     );
   }, [state.dailyLogs, activeStudyDay.date]);
 
-  const studyPct = Math.round(
-    (activeLog.studyHours / Math.max(state.settings.dailyStudyGoalHours, 1)) *
-      100
-  );
-  const dsaPct = Math.round(
-    (activeLog.dsaProblems.length /
-      Math.max(state.settings.dailyDsaGoal, 1)) *
-      100
-  );
-  const completedCount = activeStudyDay.blocks.filter((b) =>
+  const completedBlocksCount = activeStudyDay.blocks.filter((b) =>
     activeLog.completedBlocks.includes(b.key)
   ).length;
-  const blocksPct = Math.round(
-    (completedCount / Math.max(activeStudyDay.blocks.length, 1)) * 100
-  );
 
   const missQueue = useMemo(() => {
     const unresolved = state.missLog.filter((item) => !item.resolved);
@@ -163,17 +149,15 @@ export default function HomePage() {
   };
 
   return (
-    <div className="space-y-6">
-      {/* HERO SECTION */}
+    <div className="space-y-5">
+      {/* TOP ROW: Compact Hero + Quick Daily Log */}
       <motion.section
         {...ROW_ANIMATION}
-        transition={{ duration: 0.35, ease: 'easeOut' }}
-        className="grid grid-cols-1 gap-5 lg:grid-cols-12"
+        transition={{ duration: 0.3, ease: 'easeOut' }}
+        className="grid grid-cols-1 items-stretch gap-5 lg:grid-cols-12"
       >
-        {/* Left: Hero Greeting & 31-Day Sprint Strip */}
-        <GlassCard glow padding="lg" className="lg:col-span-8">
-          <div className="flex h-full flex-col justify-between gap-5">
-            {/* Greeting + Day Switcher */}
+        <GlassCard glow padding="lg" className="lg:col-span-7">
+          <div className="flex h-full flex-col justify-between gap-6">
             <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
               <div className="min-w-0 space-y-1.5">
                 <h1 className="text-2xl font-bold tracking-tight text-[var(--text-primary)] sm:text-3xl">
@@ -185,7 +169,7 @@ export default function HomePage() {
                 </p>
               </div>
 
-              {/* Day Switcher Controls */}
+              {/* Day Switcher */}
               <div className="flex flex-wrap items-center gap-1.5">
                 <div
                   className="inline-flex items-center rounded-full p-1"
@@ -236,10 +220,10 @@ export default function HomePage() {
               </div>
             </div>
 
-            {/* Compact Progress Pills Row */}
-            <div className="flex flex-wrap gap-2">
+            {/* 3 Clean Pills */}
+            <div className="flex flex-wrap items-center gap-2">
               <ProgressPill
-                label="Jan 15"
+                label="Days to Jan 15"
                 value={countdownValue}
                 icon={<CalendarClock className="h-3.5 w-3.5" />}
                 accent={daysUntilStart === 0}
@@ -251,68 +235,16 @@ export default function HomePage() {
                 icon={<BookOpenCheck className="h-3.5 w-3.5" />}
               />
               <ProgressPill
-                label="P0 Core"
-                value={`${stats.p0Pct}%`}
-                percent={stats.p0Pct}
-              />
-              <ProgressPill
                 label="Miss Due"
                 value={String(stats.dueMissCount)}
                 icon={<Target className="h-3.5 w-3.5" />}
                 accent={stats.dueMissCount > 0}
               />
             </div>
-
-            {/* 31-Day Sprint Progress Strip */}
-            <div className="space-y-2">
-              <div className="flex items-center justify-between text-[11px] text-[var(--text-muted)]">
-                <span>31-day sprint map (Dec 21 → Jan 20)</span>
-                <span className="tabular-nums-strict">
-                  {activeStudyDay.milestone ?? activeStudyDay.phase}
-                </span>
-              </div>
-
-              <div className="flex items-center gap-1 overflow-x-auto pb-1">
-                {STUDY_PLAN_DAYS.map((dayItem) => {
-                  const log = state.dailyLogs[dayItem.date];
-                  const doneBlocks = log ? log.completedBlocks.length : 0;
-                  const isActive = dayItem.day === activeStudyDay.day;
-                  const isComplete = doneBlocks >= 4;
-                  const isPartial =
-                    doneBlocks > 0 ||
-                    (log?.studyHours ?? 0) > 0 ||
-                    (log?.dsaProblems.length ?? 0) > 0;
-
-                  return (
-                    <button
-                      key={dayItem.day}
-                      type="button"
-                      onClick={() => setActiveDayOverride(dayItem.day)}
-                      title={`Day ${dayItem.day} (${dayItem.displayDate}) — ${doneBlocks}/4 blocks`}
-                      aria-label={`Inspect Day ${dayItem.day}, ${dayItem.displayDate}`}
-                      className={cn(
-                        'h-2.5 min-w-[10px] flex-1 rounded-full transition-all duration-200 hover:scale-y-125 focus:outline-none focus-visible:ring-1 focus-visible:ring-[var(--accent-hex)]',
-                        isActive && 'scale-y-125 ring-2 ring-[var(--accent-hex)]'
-                      )}
-                      style={{
-                        backgroundColor: isComplete
-                          ? 'var(--accent-hex)'
-                          : isPartial
-                            ? 'var(--accent-glow)'
-                            : isActive
-                              ? 'rgba(var(--glass-border-base), 0.36)'
-                              : 'rgba(var(--glass-border-base), 0.12)',
-                      }}
-                    />
-                  );
-                })}
-              </div>
-            </div>
           </div>
         </GlassCard>
 
-        {/* Right: Quick Daily Log */}
-        <div className="lg:col-span-4">
+        <div className="lg:col-span-5">
           <QuickLogBox
             notes={activeLog.quickNotes}
             onAddNote={(text) => addQuickNote(activeStudyDay.date, text)}
@@ -323,91 +255,53 @@ export default function HomePage() {
         </div>
       </motion.section>
 
-      {/* SIGNATURE 3-COLUMN BENTO WIDGETS ROW */}
+      {/* MAIN FOCUS WORKSPACE: Daily Timetable + Study/DSA Widgets */}
       <motion.section
         {...ROW_ANIMATION}
-        transition={{ duration: 0.38, delay: 0.06, ease: 'easeOut' }}
-        className="grid grid-cols-1 gap-5 lg:grid-cols-3"
+        transition={{ duration: 0.34, delay: 0.05, ease: 'easeOut' }}
+        className="grid grid-cols-1 items-start gap-5 xl:grid-cols-12"
       >
-        {/* Column 1: Study Hours Gauge */}
-        <div className="flex flex-col gap-2.5">
-          <div className="flex items-baseline justify-between px-1.5">
-            <span className="tabular-nums-strict text-4xl font-bold tracking-tight text-[var(--text-primary)]">
-              {studyPct}%
-            </span>
-            <span className="text-xs font-medium text-[var(--text-muted)]">
-              Study Goal
-            </span>
-          </div>
-          <div className="flex-1">
-            <StudyHoursGauge
-              date={activeStudyDay.date}
-              hours={activeLog.studyHours}
-              goalHours={state.settings.dailyStudyGoalHours}
-              bonusChecked={activeLog.bonusChecked}
-              completedCount={completedCount}
-              onAdjust={(delta) => adjustStudyHours(activeStudyDay.date, delta)}
-              onSetHours={(hours) => setStudyHours(activeStudyDay.date, hours)}
-              onToggleBonus={() => toggleBonusCheck(activeStudyDay.date)}
-            />
-          </div>
+        <div className="xl:col-span-6">
+          <DailyTimetableCard
+            studyDay={activeStudyDay}
+            log={activeLog}
+            isToday={activeStudyDay.date === todayKey}
+            hydrated={hydrated}
+            onToggleSlot={toggleTimetableSlot}
+          />
         </div>
 
-        {/* Column 2: DSA Glass Tank */}
-        <div className="flex flex-col gap-2.5">
-          <div className="flex items-baseline justify-between px-1.5">
-            <span className="tabular-nums-strict text-4xl font-bold tracking-tight text-[var(--text-primary)]">
-              {dsaPct}%
-            </span>
-            <span className="text-xs font-medium text-[var(--text-muted)]">
-              DSA Tank
-            </span>
-          </div>
-          <div className="flex-1">
-            <DsaGlassTank
-              problems={activeLog.dsaProblems}
-              goal={state.settings.dailyDsaGoal}
-              language={state.settings.primaryLanguage}
-              onAddProblem={(title, difficulty) =>
-                addDsaProblem(activeStudyDay.date, title, difficulty)
-              }
-              onUndo={() => removeLastDsaProblem(activeStudyDay.date)}
-              onRemoveProblem={(id) =>
-                removeDsaProblem(activeStudyDay.date, id)
-              }
-            />
-          </div>
-        </div>
+        <div className="flex flex-col gap-5 xl:col-span-6">
+          <StudyHoursGauge
+            date={activeStudyDay.date}
+            hours={activeLog.studyHours}
+            goalHours={state.settings.dailyStudyGoalHours}
+            bonusChecked={activeLog.bonusChecked}
+            completedCount={completedBlocksCount}
+            onAdjust={(delta) => adjustStudyHours(activeStudyDay.date, delta)}
+            onSetHours={(hours) => setStudyHours(activeStudyDay.date, hours)}
+            onToggleBonus={() => toggleBonusCheck(activeStudyDay.date)}
+          />
 
-        {/* Column 3: Session Blocks */}
-        <div className="flex flex-col gap-2.5">
-          <div className="flex items-baseline justify-between px-1.5">
-            <span className="tabular-nums-strict text-4xl font-bold tracking-tight text-[var(--text-primary)]">
-              {blocksPct}%
-            </span>
-            <span className="text-xs font-medium text-[var(--text-muted)]">
-              Session Blocks
-            </span>
-          </div>
-          <div className="flex-1">
-            <SessionCard
-              studyDay={activeStudyDay}
-              completedBlocks={activeLog.completedBlocks}
-              onToggleBlock={(blockKey) =>
-                toggleSessionBlock(activeStudyDay.date, blockKey)
-              }
-            />
-          </div>
+          <DsaGlassTank
+            problems={activeLog.dsaProblems}
+            goal={state.settings.dailyDsaGoal}
+            language={state.settings.primaryLanguage}
+            onAddProblem={(title, difficulty) =>
+              addDsaProblem(activeStudyDay.date, title, difficulty)
+            }
+            onUndo={() => removeLastDsaProblem(activeStudyDay.date)}
+            onRemoveProblem={(id) => removeDsaProblem(activeStudyDay.date, id)}
+          />
         </div>
       </motion.section>
 
-      {/* LOWER BENTO ROW */}
+      {/* QUIET BOTTOM ROW */}
       <motion.section
         {...ROW_ANIMATION}
-        transition={{ duration: 0.4, delay: 0.12, ease: 'easeOut' }}
+        transition={{ duration: 0.36, delay: 0.1, ease: 'easeOut' }}
         className="grid grid-cols-1 gap-5 lg:grid-cols-3"
       >
-        {/* Weekly Habit Card */}
         <WeeklyHabitCard
           habitLabel={state.settings.weeklyHabitLabel}
           targetDays={state.settings.weeklyHabitTargetDays}
@@ -417,7 +311,7 @@ export default function HomePage() {
           onToggleHabitDate={(date) => toggleHabitDone(date)}
         />
 
-        {/* Miss Log Due Queue */}
+        {/* Miss Log Due */}
         <GlassCard padding="md" className="flex h-full flex-col">
           <div className="flex h-full flex-col justify-between gap-4">
             <div className="space-y-3">
@@ -433,7 +327,7 @@ export default function HomePage() {
                     <Target className="h-4 w-4" />
                   </div>
                   <h2 className="text-sm font-semibold tracking-tight text-[var(--text-primary)]">
-                    Miss Log Queue
+                    Miss Log Due
                   </h2>
                 </div>
 
@@ -456,7 +350,7 @@ export default function HomePage() {
 
               {missQueue.items.length === 0 ? (
                 <div
-                  className="flex min-h-[112px] items-center justify-center rounded-2xl p-4 text-center"
+                  className="flex min-h-[108px] items-center justify-center rounded-2xl p-4 text-center"
                   style={{
                     backgroundColor: 'rgba(var(--glass-border-base), 0.04)',
                     border:
@@ -527,7 +421,7 @@ export default function HomePage() {
           </div>
         </GlassCard>
 
-        {/* Active Sprint Challenges */}
+        {/* Active Challenges */}
         <GlassCard glow padding="md" className="flex h-full flex-col">
           <div className="flex h-full flex-col justify-between gap-4">
             <div className="space-y-3">
@@ -559,7 +453,7 @@ export default function HomePage() {
 
               {activeChallenges.length === 0 ? (
                 <div
-                  className="flex min-h-[112px] items-center justify-center rounded-2xl p-4 text-center"
+                  className="flex min-h-[108px] items-center justify-center rounded-2xl p-4 text-center"
                   style={{
                     backgroundColor: 'rgba(var(--glass-border-base), 0.04)',
                     border:
@@ -581,7 +475,9 @@ export default function HomePage() {
                     );
                     const pct = Math.min(
                       100,
-                      Math.round((completed / Math.max(def.durationDays, 1)) * 100)
+                      Math.round(
+                        (completed / Math.max(def.durationDays, 1)) * 100
+                      )
                     );
 
                     return (
@@ -595,7 +491,6 @@ export default function HomePage() {
                             '1px solid rgba(var(--glass-border-base), calc(var(--glass-border-alpha) * 0.85))',
                         }}
                       >
-                        {/* Mini Circular Streak Ring Badge */}
                         <div
                           className="relative flex h-12 w-12 shrink-0 items-center justify-center rounded-full"
                           style={{

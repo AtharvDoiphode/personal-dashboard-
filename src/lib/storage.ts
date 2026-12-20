@@ -31,7 +31,7 @@ export function createInitialState(): DashboardState {
       targetEndDate: '2027-01-20',
       dailyStudyGoalHours: 8,
       dailyDsaGoal: 5,
-      primaryLanguage: 'Python',
+      primaryLanguage: 'Java',
       weeklyHabitLabel: 'Deep Work (90m, no distractions)',
       weeklyHabitTargetDays: 6,
     },

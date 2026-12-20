@@ -5,46 +5,49 @@ function makeBlocks(a: string, b: string, c: string, d: string): StudyBlock[] {
     {
       key: 'A',
       label: 'Block A',
-      category: 'DSA',
+      category: 'Daily Coding',
       task: a,
-      durationLabel: '2.5–3h',
+      durationLabel: '2h 15m',
     },
     {
       key: 'B',
       label: 'Block B',
-      category: 'CS / SQL / SD / CN / Linux',
+      category: 'Core Concepts',
       task: b,
-      durationLabel: '2h',
+      durationLabel: '1h 15m',
     },
     {
       key: 'C',
       label: 'Block C',
-      category: 'Dev / LLD / AWS / Projects',
+      category: 'Coding Lab / LLD',
       task: c,
-      durationLabel: '2h',
+      durationLabel: '1h 45m',
     },
     {
       key: 'D',
       label: 'Block D',
-      category: 'Revision & Output',
+      category: 'Drill & Prep',
       task: d,
-      durationLabel: '45–60m',
+      durationLabel: '1h 15m',
     },
   ];
 }
 
 export const STUDY_PLAN_DAYS: StudyDay[] = [
+  // LEVEL 1 — Core Java Full (Days 1–5)
   {
     day: 1,
     date: '2026-12-21',
     displayDate: 'Dec 21',
     weekday: 'Mon',
+    level: 1,
+    levelTitle: 'Core Java Full',
     phase: 'Core Prep',
     blocks: makeBlocks(
-      'Lock language, Big-O, maths, recursion basics, hashing, sorting',
-      'OOP 4 pillars, interfaces vs. abstract, composition',
-      'Git workflows, setup GitHub prep repo & deploy Dashboard v1 on Vercel',
-      'Setup Miss Log + 30-min OOP flash recall'
+      'JDK/JVM/JRE, primitives, casting, operators, control flow, switch, loops',
+      'Complexity (Big-O), Stack vs. Heap, basic maths (GCD, primes, palindrome)',
+      'Solve 10 core Java coding drills (loops, patterns, digits, primes, recursion basics)',
+      'Fast I/O (BufferedReader), Git prep repo & deploy check'
     ),
   },
   {
@@ -52,12 +55,14 @@ export const STUDY_PLAN_DAYS: StudyDay[] = [
     date: '2026-12-22',
     displayDate: 'Dec 22',
     weekday: 'Tue',
+    level: 1,
+    levelTitle: 'Core Java Full',
     phase: 'Core Prep',
     blocks: makeBlocks(
-      "Arrays Easy → Medium (Kadane's, DNF, prefix sum, 2-Sum, subarrays)",
-      'SQL Commands 1–10 (SELECT → COUNT/SUM/AVG)',
-      'HTML (10) + CSS/Tailwind (12) rapid audit (focus weak gaps only)',
-      'Re-code 2 missed Array problems'
+      '1D/2D Arrays, Strings, String Pool, StringBuilder / StringBuffer',
+      'SQL Commands Part 1 (SELECT, WHERE, GROUP BY, HAVING, aggregates)',
+      'Solve 10 Java String/Array drills (reverse, anagram, frequency, rotate, matrix)',
+      'Sorting impl in Java (Merge Sort & Quick Sort from scratch)'
     ),
   },
   {
@@ -65,12 +70,14 @@ export const STUDY_PLAN_DAYS: StudyDay[] = [
     date: '2026-12-23',
     displayDate: 'Dec 23',
     weekday: 'Wed',
+    level: 1,
+    levelTitle: 'Core Java Full',
     phase: 'Core Prep',
     blocks: makeBlocks(
-      'Arrays Hard (3/4-Sum, intervals, merge sorted, count inversions)',
-      'SQL Commands 11–20 (CASE, CTE, ROW_NUMBER, DDL/DML)',
-      'JS Deep Recap (closures, this, Event Loop, Promises, async/await)',
-      'Solve 5 LeetCode SQL / HackerRank queries'
+      'Wrapper classes, autoboxing, packages, access modifiers, Exception Handling',
+      'SQL Commands Part 2 (JOINs, CASE, CTE, Window Functions, DDL/DML)',
+      'Build a robust CLI utility in Java using custom exceptions & clean methods',
+      'Solve 5 SQL interview queries (Nth salary, duplicates, manager compare)'
     ),
   },
   {
@@ -78,12 +85,14 @@ export const STUDY_PLAN_DAYS: StudyDay[] = [
     date: '2026-12-24',
     displayDate: 'Dec 24',
     weekday: 'Thu',
+    level: 1,
+    levelTitle: 'Core Java Full',
     phase: 'Core Prep',
     blocks: makeBlocks(
-      'Binary Search 1D & Rotated Array + Bounds',
-      'DB Theory: Schema, keys, Normalization 1NF–BCNF, ACID',
-      'TypeScript essentials + React Hooks/Context/Router/Custom Hooks',
-      'Explain Normalization + Event Loop aloud'
+      'Collections Framework Deep Dive (ArrayList, LinkedList, HashSet, TreeSet, HashMap internals)',
+      'DB Theory: ER modeling, keys, Normalization 1NF–BCNF, ACID',
+      'Practice PriorityQueue, ArrayDeque, Comparable/Comparator custom sorting (8 drills)',
+      'Write HashMap collision & load-factor explanation notes'
     ),
   },
   {
@@ -91,25 +100,31 @@ export const STUDY_PLAN_DAYS: StudyDay[] = [
     date: '2026-12-25',
     displayDate: 'Dec 25',
     weekday: 'Fri',
+    level: 1,
+    levelTitle: 'Core Java Full',
     phase: 'Core Prep',
     blocks: makeBlocks(
-      'BS on Answers (Koko, Cows, Book Allocation) + 2D Matrix BS',
-      'DB Theory: B/B+ Tree Indexes, locking, concurrency, EXPLAIN, Postgres vs. Mongo',
-      'Next.js (App Router, SSR/CSR, Server Components) + UI drill (Debounced Search + Modal)',
-      'Weekly Miss Log review (Days 1–4)'
+      'Generics, Lambdas, Functional Interfaces, Streams API (map/filter/collect) + Multithreading basics',
+      'DB Theory: B/B+ Tree Indexing, isolation/locking, EXPLAIN, SQL vs. NoSQL/Mongo',
+      'Java Level 1 Check: 15 mixed Java coding & Collections drills without AI',
+      'Review Week 1 Java Miss Log & lock Java cheat sheet'
     ),
   },
+
+  // LEVEL 2 — Java OOPs Full (Days 6–9)
   {
     day: 6,
     date: '2026-12-26',
     displayDate: 'Dec 26',
     weekday: 'Sat',
+    level: 2,
+    levelTitle: 'Java OOPs Full',
     phase: 'Core Prep',
     blocks: makeBlocks(
-      'Strings (basic/medium + KMP/Rabin-Karp overview) + Bit Manipulation',
-      'OS: Processes vs. threads, PCB, scheduling (FCFS/SJF/RR)',
-      'REST APIs (all 20 items: methods, status codes, headers, pagination, versioning, idempotency)',
-      'Timed mini-OA: 2 Easy/Med (45 min)'
+      'Classes, objects, constructors, chaining (this()/super()), static, final, Encapsulation',
+      'OOPs memory view: object references, shallow vs. deep copy, String immutability recipe',
+      'Code 4 encapsulated Java models (BankAccount, LibraryItem, Order, Immutable User)',
+      'Timed 45m Java OOPs output-prediction & MCQs quiz'
     ),
   },
   {
@@ -117,12 +132,14 @@ export const STUDY_PLAN_DAYS: StudyDay[] = [
     date: '2026-12-27',
     displayDate: 'Dec 27',
     weekday: 'Sun',
+    level: 2,
+    levelTitle: 'Java OOPs Full',
     phase: 'Core Prep',
     blocks: makeBlocks(
-      'Mock OA #1 (2 Med in 75 min) + re-solve weak Array/BS/String items',
-      'OS: Deadlocks (4 conditions), mutex, semaphores, Producer-Consumer',
-      'LLD Basics: Clean code, DRY/KISS/YAGNI, SOLID principles',
-      'Review Week 1 errors + light rest evening'
+      'Inheritance, Abstraction, Abstract Class vs. Interface, Java 8 default/static, Diamond problem',
+      'Polymorphism (overloading vs. overriding), covariant returns, method hiding',
+      'Refactor rigid inheritance examples into Composition (HAS-A) + clean interfaces',
+      'Write 10 tough OOPs interview Q&As aloud (with code examples)'
     ),
   },
   {
@@ -130,12 +147,14 @@ export const STUDY_PLAN_DAYS: StudyDay[] = [
     date: '2026-12-28',
     displayDate: 'Dec 28',
     weekday: 'Mon',
+    level: 2,
+    levelTitle: 'Java OOPs Full',
     phase: 'Core Prep',
     blocks: makeBlocks(
-      'Linked Lists (1D/DLL, reversal, Floyd cycle, merge, K-groups)',
-      'OS: Paging, segmentation, virtual memory, LRU replacement',
-      'Design Patterns: Strategy, Factory, Observer, State, Singleton, Command, Decorator',
-      'Draw class diagram for Parking Lot'
+      'Object contract (equals/hashCode/toString), enums, records, sealed classes overview',
+      'Clean Code (DRY/KISS/YAGNI) & SOLID principles (all 5 with Java before/after)',
+      'Design Patterns in Java: Strategy, Factory, Observer, State, Singleton, Decorator',
+      'Sketch class diagram for Parking Lot & Splitwise'
     ),
   },
   {
@@ -143,25 +162,31 @@ export const STUDY_PLAN_DAYS: StudyDay[] = [
     date: '2026-12-29',
     displayDate: 'Dec 29',
     weekday: 'Tue',
+    level: 2,
+    levelTitle: 'Java OOPs Full',
     phase: 'Core Prep',
     blocks: makeBlocks(
-      'Two Pointers + Sliding Window (Med & Hard — min window substring)',
-      'CN 1–10 (OSI, TCP/IP, IP/CIDR, MAC/ARP, DNS, DHCP, TCP/UDP, 3-way handshake, sockets)',
-      'Machine Coding #1: Build Parking Lot (runnable + Strategy pricing)',
-      '20-min OS/CN rapid Q&A'
+      'OOPs Capstone Build in Java: Parking Lot (entities, services, Strategy pricing, CLI driver)',
+      'REST APIs & HTTP basics (methods, status codes, headers, pagination, idempotency)',
+      'Complete & test Parking Lot edge cases (full lot, invalid ticket, multi-floor)',
+      'Review OOPs Level 2 mastery — ready to launch DSA tomorrow!'
     ),
   },
+
+  // LEVEL 3 — DSA Core (Days 10–15)
   {
     day: 10,
     date: '2026-12-30',
     displayDate: 'Dec 30',
     weekday: 'Wed',
+    level: 3,
+    levelTitle: 'DSA Core',
     phase: 'Core Prep',
     blocks: makeBlocks(
-      'Stacks & Queues + Monotonic Stack (NGE, Histogram, Sliding Max)',
-      'CN 11–20 (HTTP/HTTPS, TLS, NAT, Routing, Switches/Routers, Firewalls, VPN, LB, Latency/BW)',
-      'Node.js/Express + FastAPI recap (middleware, routing, MVC, error handling)',
-      'Review Parking Lot code for SOLID violations'
+      "DSA Starts! Arrays Easy–Medium (Kadane's, DNF, Prefix Sum, 2-Sum, subarrays)",
+      'OS: Processes vs. threads, PCB, context switch, CPU scheduling (FCFS/SJF/RR)',
+      'Arrays Hard (3/4-Sum, Merge Intervals, Count Inversions, Matrix Spiral/Rotate)',
+      'Log every missed pattern into Miss Log (2-day revisit queue)'
     ),
   },
   {
@@ -169,12 +194,14 @@ export const STUDY_PLAN_DAYS: StudyDay[] = [
     date: '2026-12-31',
     displayDate: 'Dec 31',
     weekday: 'Thu',
+    level: 3,
+    levelTitle: 'DSA Core',
     phase: 'Core Prep',
     blocks: makeBlocks(
-      'Recursion & Backtracking (subsets, combos, N-Queens, Word Search)',
-      'Linux 1–20 (filesystem, chmod/chown, grep/find, pipes, ps/kill, bash, cron, SSH, curl/netstat, systemd)',
-      'Web Security (all 12: Auth/Authz, JWT, OAuth2, bcrypt, CORS, SQLi, XSS, CSRF, Rate Limit, OWASP Top 10)',
-      'Quick 2026 recap + Miss Log cleanup'
+      'Strings (anagrams, palindromes, Roman, substrings) + Hashing (Longest Consecutive)',
+      'OS: Synchronization (mutex, semaphores, Producer-Consumer) & Deadlocks (4 conditions)',
+      'Two Pointers + Sliding Window (fixed/variable, Longest Unique, Min Window Substring)',
+      'Re-solve Day 10 misses + quick 2026 wrap-up'
     ),
   },
   {
@@ -182,12 +209,14 @@ export const STUDY_PLAN_DAYS: StudyDay[] = [
     date: '2027-01-01',
     displayDate: 'Jan 1',
     weekday: 'Fri',
+    level: 3,
+    levelTitle: 'DSA Core',
     phase: 'Core Prep',
     blocks: makeBlocks(
-      'Heaps / Priority Queue (Top-K, Merge K Lists, Median stream)',
-      'System Design 1–10 (scaling, LB, Redis caching, CDN, sharding, replication, CAP, consistency, consistent hashing, queues)',
-      'Machine Coding #2: Build Splitwise (equal/exact/percent + debt simplification)',
-      'Explain "What happens when you type google.com?" end-to-end'
+      'Binary Search 1D, Bounds, Rotated Sorted Arrays',
+      'OS: Paging, segmentation, virtual memory, thrashing, LRU replacement',
+      'Binary Search on Answers (Koko, Aggressive Cows, Book Allocation) + 2D Matrix BS',
+      'Timed mini-OA: 2 Easy/Med Arrays/BS (45m)'
     ),
   },
   {
@@ -195,12 +224,14 @@ export const STUDY_PLAN_DAYS: StudyDay[] = [
     date: '2027-01-02',
     displayDate: 'Jan 2',
     weekday: 'Sat',
+    level: 3,
+    levelTitle: 'DSA Core',
     phase: 'Core Prep',
     blocks: makeBlocks(
-      'Greedy Algorithms (intervals, N meetings, Jump Game, Candy)',
-      'System Design 11–20 (rate limiting, API gateway, monolith vs micro, SQL/NoSQL, indexing, proxies, health checks, idempotency, Bloom filters, 2PC)',
-      'Machine Coding #3: Build LRU Cache + Token Bucket Rate Limiter',
-      'Timed mini-OA: 2 Med (60 min)'
+      'Linked Lists (1D/DLL, reversal, Floyd cycle, merge sorted, reverse in K-groups)',
+      'CN: OSI/TCP-IP, DNS, ports/sockets, TCP vs. UDP, 3-way handshake, flow/congestion',
+      'LLD Build #2 (Java): Splitwise (equal/exact/percent + debt simplification)',
+      'Explain "What happens when you type google.com?" end-to-end'
     ),
   },
   {
@@ -208,11 +239,13 @@ export const STUDY_PLAN_DAYS: StudyDay[] = [
     date: '2027-01-03',
     displayDate: 'Jan 3',
     weekday: 'Sun',
+    level: 3,
+    levelTitle: 'DSA Core',
     phase: 'Core Prep',
     blocks: makeBlocks(
-      'Mock OA #2 (90 min: 2 coding + SQL/CS MCQs) + analyze',
-      'Microservices 1–10 (DDD, API gateway, discovery, sync/async, REST/gRPC, Kafka/RabbitMQ, event-driven, DB/service, Saga)',
-      'Project #1 Hardening (PeerLearn / CollabMatch): schema doc + API validation + error handling',
+      'Stacks & Queues + Monotonic Stack/Queue (NGE, Histogram, Sliding Window Max)',
+      'CN: HTTP/HTTPS, TLS overview, latency vs. throughput, Load Balancers & Reverse Proxy',
+      'Mock OA #1 (75m: 2 Med DSA + OS/CN/SQL MCQs) + review',
       'Re-solve top 4 Miss Log problems'
     ),
   },
@@ -221,25 +254,31 @@ export const STUDY_PLAN_DAYS: StudyDay[] = [
     date: '2027-01-04',
     displayDate: 'Jan 4',
     weekday: 'Mon',
+    level: 3,
+    levelTitle: 'DSA Core',
     phase: 'Core Prep',
     blocks: makeBlocks(
-      'Binary Trees Part 1 (DFS/BFS traversals, views, height, diameter)',
-      'Microservices 11–20 (CQRS, Event Sourcing, Circuit Breaker, retries/timeouts, Docker, K8s overview, Service Mesh, tracing, monitoring)',
-      'Docker & Compose: Containerize Project #1 (API + DB/Redis)',
-      'Rehearse 1-min explanation of CAP, Redis & Kafka'
+      'Recursion & Backtracking (subsequences, combos, permutations, N-Queens, Word Search)',
+      'Web Security (Auth/Authz, Session vs. JWT, OAuth2, bcrypt, SQLi, XSS, CSRF, OWASP Top 10)',
+      'LLD Build #3 (Java): LRU Cache + Token Bucket Rate Limiter',
+      'Review Week 2 errors & check DSA Tank trend'
     ),
   },
+
+  // LEVEL 4 — DSA Advanced (Days 16–21)
   {
     day: 16,
     date: '2027-01-05',
     displayDate: 'Jan 5',
     weekday: 'Tue',
+    level: 4,
+    levelTitle: 'DSA Advanced',
     phase: 'Core Prep',
     blocks: makeBlocks(
-      'Binary Trees Part 2 (LCA, max path sum, serialize, burn tree)',
-      'HLD Case Study #1: URL Shortener + Rate Limiter (1-page diagram + capacity math)',
-      'Testing & CI/CD: Add Jest/pytest unit & API tests + GitHub Actions workflow to Project #1',
-      'Verify CI passes green on GitHub'
+      'Heaps / PriorityQueue (Top-K, Merge K Lists, Median Stream, Task Scheduler)',
+      'System Design 1 (Scaling, L4/L7 LB, Redis caching, CDN, Replication, Sharding)',
+      'LLD Build #4 (Java): BookMyShow (seat locking) OR Elevator System',
+      'Timed Heap/Stack drill (2 Med, 50m)'
     ),
   },
   {
@@ -247,12 +286,14 @@ export const STUDY_PLAN_DAYS: StudyDay[] = [
     date: '2027-01-06',
     displayDate: 'Jan 6',
     weekday: 'Wed',
+    level: 4,
+    levelTitle: 'DSA Advanced',
     phase: 'Core Prep',
     blocks: makeBlocks(
-      'BSTs (validate, insert/delete, Kth smallest, LCA, Iterator, recover)',
-      'HLD Case Study #2: Real-Time Chat & Notification Service (map to Socket.IO/WebRTC)',
-      'AWS Day 1: Shared Responsibility, IAM, EC2, S3 (+ pre-signed URLs), VPC basics',
-      'Explain Project #1 architecture in 3 min aloud'
+      'Greedy Algorithms (intervals, N meetings, Jump Game, Candy) + Bit Manipulation',
+      'System Design 2 (CAP, consistency, Kafka/queues, API Gateway, monolith vs. micro, retries)',
+      'Project #1 Hardening (PeerLearn / CollabMatch): schema README, API validation, tests',
+      'Rehearse 1-min explanations of CAP, Redis & Kafka'
     ),
   },
   {
@@ -260,12 +301,14 @@ export const STUDY_PLAN_DAYS: StudyDay[] = [
     date: '2027-01-07',
     displayDate: 'Jan 7',
     weekday: 'Thu',
+    level: 4,
+    levelTitle: 'DSA Advanced',
     phase: 'Core Prep',
     blocks: makeBlocks(
-      'Tries (Insert/Search/StartsWith, Trie II, max XOR overview) + Graph intro',
-      'SDLC, Agile/Scrum, Coupling/Cohesion + GraphQL / gRPC / Webhooks / OpenAPI overview',
-      'AWS Day 2: Lambda, RDS vs. DynamoDB, ElastiCache, CloudFront, SQS/SNS, CloudWatch/CloudTrail',
-      'Update 1-page HLD README for Project #1'
+      'Binary Trees Part 1 (DFS/BFS traversals, views, height, diameter, boundary)',
+      'HLD Case Study #1: URL Shortener + Rate Limiter (1-page diagram + math)',
+      'Git workflows + Docker Basics (Dockerfile, docker-compose) + GitHub Actions CI',
+      'Verify tests & CI pass green on Project #1'
     ),
   },
   {
@@ -273,12 +316,14 @@ export const STUDY_PLAN_DAYS: StudyDay[] = [
     date: '2027-01-08',
     displayDate: 'Jan 8',
     weekday: 'Fri',
+    level: 4,
+    levelTitle: 'DSA Advanced',
     phase: 'Core Prep',
     blocks: makeBlocks(
-      'Graphs BFS & DFS (components, islands, flood fill, cycle detection, bipartite)',
-      'AI Engineering Day: LLM APIs, structured outputs, RAG pipeline, embeddings, Agents/MCP overview',
-      'Project #2 Upgrade: Add 1 small LLM/RAG API feature + 20-case failure evaluation table + live deploy',
-      'Practice reviewing a buggy AI-generated function'
+      'Binary Trees Part 2 (LCA, max path sum, serialize/deserialize, burn tree)',
+      'HLD Case Study #2: Real-Time Chat & Notification Service (map to Socket.IO/WebRTC)',
+      'AWS Core Day 1: IAM, EC2, S3 (+ pre-signed URLs), VPC basics',
+      'Explain Project #1 architecture in 3 min aloud'
     ),
   },
   {
@@ -286,12 +331,14 @@ export const STUDY_PLAN_DAYS: StudyDay[] = [
     date: '2027-01-09',
     displayDate: 'Jan 9',
     weekday: 'Sat',
+    level: 4,
+    levelTitle: 'DSA Advanced',
     phase: 'Revision Blitz',
     blocks: makeBlocks(
-      "Graphs Topo Sort (Kahn's, Course Schedule) + Dijkstra Shortest Path",
-      'Revision Blitz: SQL joins/CTEs/windows + ACID + Indexing + Mongo aggregation',
-      'Machine Coding #4: BookMyShow (seat locking) OR Elevator System',
-      'Timed Graph/Tree drill (2 problems, 55 min)'
+      'BSTs (validate, CRUD, Kth smallest, LCA, Iterator, recover) + Tries basics',
+      'AWS Core Day 2: Lambda, RDS vs. DynamoDB, ElastiCache, SQS/SNS, CloudWatch',
+      'AI Engineering Day: LLM API structured JSON, RAG overview, 20-case eval table on 1 demo',
+      'Practice reviewing a buggy AI-generated Java function'
     ),
   },
   {
@@ -299,25 +346,31 @@ export const STUDY_PLAN_DAYS: StudyDay[] = [
     date: '2027-01-10',
     displayDate: 'Jan 10',
     weekday: 'Sun',
+    level: 4,
+    levelTitle: 'DSA Advanced',
     phase: 'Revision Blitz',
     blocks: makeBlocks(
-      "Union-Find (DSU) + Kruskal's MST + Mock OA #3",
-      'Revision Blitz: OS (deadlocks, paging, threads) + CN (TCP, TLS, DNS, HTTP)',
-      '1-Page ATS Resume Finalization: quantify impact, clean GitHub pinned repos, live URLs',
-      'Prepare 8–10 STAR stories (3 min each)'
+      "Graphs: BFS/DFS (components, flood fill, cycle, bipartite) + Topo Sort (Kahn's)",
+      "Dijkstra's Shortest Path + Union-Find / DSU (Kruskal's MST) + Mock OA #2",
+      'Project Stack Recap (Node/Express event loop, React/Next.js/TS for resume defense)',
+      'Start Miss Log weekend sweep'
     ),
   },
+
+  // LEVEL 5 — DP & Full Mocks (Days 22–26)
   {
     day: 22,
     date: '2027-01-11',
     displayDate: 'Jan 11',
     weekday: 'Mon',
+    level: 5,
+    levelTitle: 'DP & Full Mocks',
     phase: 'Mock & Launch',
     blocks: makeBlocks(
       'DP Part 1: 1D DP (climbing stairs, rob, frog jump) + 2D Grid DP',
-      'Revision Blitz: APIs, Auth/JWT/OAuth2, OWASP Top 10, Linux CLI',
-      'Full Mock #1: 45-min live DSA (out loud) + 15-min debrief',
-      'Write mistakes in Mock Log + fix weak patterns'
+      'Revision Blitz: Core Java + Collections + OOPs + SOLID',
+      'Full Mock #1: 45m live DSA (out loud) + 15m debrief',
+      '1-Page ATS Resume draft with quantified impact bullets'
     ),
   },
   {
@@ -325,12 +378,14 @@ export const STUDY_PLAN_DAYS: StudyDay[] = [
     date: '2027-01-12',
     displayDate: 'Jan 12',
     weekday: 'Tue',
+    level: 5,
+    levelTitle: 'DP & Full Mocks',
     phase: 'Mock & Launch',
     blocks: makeBlocks(
       'DP Part 2: Subsequences / Knapsack / Coin Change / Target Sum',
-      'Revision Blitz: System Design trade-offs + AWS cheat sheet',
-      'Full Mock #2: 60–90 min Machine Coding (timed from blank folder) + code critique',
-      'Start Tier 1 referral DMs & applications batch'
+      'Revision Blitz: SQL joins/CTEs/windows + ACID + Indexing + Mongo basics',
+      'Full Mock #2: 60–90m Java Machine Coding (from blank folder) + critique',
+      'Start Tier 1 referral DMs & first applications batch'
     ),
   },
   {
@@ -338,12 +393,14 @@ export const STUDY_PLAN_DAYS: StudyDay[] = [
     date: '2027-01-13',
     displayDate: 'Jan 13',
     weekday: 'Wed',
+    level: 5,
+    levelTitle: 'DP & Full Mocks',
     phase: 'Mock & Launch',
     blocks: makeBlocks(
       'DP Part 3: Strings (LCS, Edit Distance, Palindromes) + Stocks',
-      'Revision Blitz: OOP + Project #1 & #2 deep-dive defense ("why X over Y?")',
-      'Full Mock #3: Core CS + Project Deep Dive + Behavioral STAR round (record yourself)',
-      'Watch recording, trim filler words/vague "we"'
+      'Revision Blitz: OS (deadlocks, paging, threads) + CN (TCP, TLS, DNS, HTTP)',
+      'Full Mock #3: Core CS + Project Deep Dive + Behavioral STAR (record yourself)',
+      'Prepare 8–10 STAR stories & trim vague phrasing'
     ),
   },
   {
@@ -351,11 +408,13 @@ export const STUDY_PLAN_DAYS: StudyDay[] = [
     date: '2027-01-14',
     displayDate: 'Jan 14',
     weekday: 'Thu',
+    level: 5,
+    levelTitle: 'DP & Full Mocks',
     phase: 'Mock & Launch',
     blocks: makeBlocks(
       'DP Part 4: LIS + Partition/MCM overview + Weakest Pattern Catch-up',
-      'Final OA warm-up: debugging code + reading/predicting outputs',
-      'Full Mock #4: Mixed DSA (1 Med + 1 Med-Hard) + HLD mini-question (20 min)',
+      'Revision Blitz: APIs, Auth/JWT/OAuth2, OWASP Top 10, SD & AWS cheat sheet',
+      'Full Mock #4: Mixed DSA (1 Med + 1 Med-Hard) + HLD mini-question (20m)',
       'Freeze new topics; keep only Miss Log + 1-page cheat sheets'
     ),
   },
@@ -364,26 +423,32 @@ export const STUDY_PLAN_DAYS: StudyDay[] = [
     date: '2027-01-15',
     displayDate: 'Jan 15',
     weekday: 'Fri',
+    level: 5,
+    levelTitle: 'DP & Full Mocks',
     phase: 'Mock & Launch',
     milestone: 'Target Readiness Day',
     blocks: makeBlocks(
-      'Target Readiness Day: 2 light revision Meds + calm review',
-      'Skim 1-page cheat sheets (SQL, OS, CN, SOLID, AWS, SD)',
-      'Launch Round Window Opens: Submit Tier 1/2 apps, follow up referrals, do first warm-up OAs',
-      'Early sleep, calm confidence, prep interview desk/mic'
+      '2 light revision Meds (confidence set) + calm review',
+      'Skim 1-page cheat sheets (Java, OOPs, SQL, OS, CN, SOLID, SD, AWS)',
+      'Launch Window Opens: Tier 1/2 apps, follow up referrals, warm-up OAs',
+      'Early sleep, desk/mic check, calm confidence'
     ),
   },
+
+  // LEVEL 6 — Warm-Up Rounds (Days 27–31)
   {
     day: 27,
     date: '2027-01-16',
     displayDate: 'Jan 16',
     weekday: 'Sat',
+    level: 6,
+    levelTitle: 'Warm-Up Rounds',
     phase: 'Warm-Up Rounds',
     blocks: makeBlocks(
-      '1–2 warm-up Meds (Miss Log queue only)',
-      'Company-tagged SQL/OS/CN rapid cards',
+      '1–2 warm-up Java Meds (Miss Log queue only)',
+      'Company-tagged Java/OOPs/SQL rapid cards',
       'Warm-up OA / recruiter screen prep',
-      'Update post-interview question log'
+      'Log every question asked → ideal answer'
     ),
   },
   {
@@ -391,6 +456,8 @@ export const STUDY_PLAN_DAYS: StudyDay[] = [
     date: '2027-01-17',
     displayDate: 'Jan 17',
     weekday: 'Sun',
+    level: 6,
+    levelTitle: 'Warm-Up Rounds',
     phase: 'Warm-Up Rounds',
     blocks: makeBlocks(
       '1–2 warm-up Meds (weakest topic only)',
@@ -404,12 +471,14 @@ export const STUDY_PLAN_DAYS: StudyDay[] = [
     date: '2027-01-18',
     displayDate: 'Jan 18',
     weekday: 'Mon',
+    level: 6,
+    levelTitle: 'Warm-Up Rounds',
     phase: 'Warm-Up Rounds',
     blocks: makeBlocks(
       '1–2 warm-up Meds (company patterns)',
-      'Revise trade-offs from your HLD READMEs',
+      'Revise trade-offs from HLD READMEs',
       'Live interview rounds / referral follow-ups',
-      'Log every asked question -> ideal answer'
+      'Log every asked question → ideal answer'
     ),
   },
   {
@@ -417,6 +486,8 @@ export const STUDY_PLAN_DAYS: StudyDay[] = [
     date: '2027-01-19',
     displayDate: 'Jan 19',
     weekday: 'Tue',
+    level: 6,
+    levelTitle: 'Warm-Up Rounds',
     phase: 'Warm-Up Rounds',
     blocks: makeBlocks(
       '1–2 warm-up Meds (Graph/DP brush-up)',
@@ -430,6 +501,8 @@ export const STUDY_PLAN_DAYS: StudyDay[] = [
     date: '2027-01-20',
     displayDate: 'Jan 20',
     weekday: 'Wed',
+    level: 6,
+    levelTitle: 'Warm-Up Rounds',
     phase: 'Warm-Up Rounds',
     blocks: makeBlocks(
       '1–2 warm-up Meds (confidence set)',
